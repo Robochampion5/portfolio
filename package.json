@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "check": "eslint . && prettier --check . && vite build",
+    "test": "node --test",
+    "check": "eslint . && prettier --check . && node --test && vite build",
     "bake": "python3 tools/bake/bake.py"
   },
   "dependencies": {

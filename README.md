@@ -16,7 +16,8 @@ npm install
 npm run dev      # local server with live reload
 npm run build    # production build in dist/
 npm run preview  # serve that build
-npm run check    # lint, formatting and build
+npm test         # the speed control against made-up machines
+npm run check    # lint, formatting, tests and build
 ```
 
 ## Where things are
@@ -37,6 +38,7 @@ src/
     fluid.js             air that the pointer stirs
     post.js              bloom and colour grade
   ui/                    scroll wheel, labels, small readouts
+tests/                   plays made-up machines against quality.js
 tools/bake/              path tracer that computes the light in the room
 ```
 
@@ -61,8 +63,8 @@ few minutes.
   holds them in.
 - **Light.** The room's light is path traced ahead of time into two small images, so it costs nothing while the
   page runs. The floor reflection, moving edge lights and mist are live.
-- **Speed.** The page measures the screen's refresh rate and lowers its own resolution if frames run late.
-  Press <kbd>F</kbd> to see the numbers.
+- **Speed.** The page measures the screen's refresh rate. If frames run late it tries a lower resolution, and
+  keeps it only if that helps, because a battery saver can be the reason too. Press <kbd>F</kbd> to see the numbers.
 - **Without 3D.** If WebGL or JavaScript is missing, the same content shows as a normal page. With reduced
   motion turned on, the opening is skipped and nothing drifts.
 
