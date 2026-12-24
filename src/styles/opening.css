@@ -1,0 +1,259 @@
+/* The opening screen. <html> has the class "gated" until the visitor is inside */
+
+html.gated {
+  overflow: hidden;
+}
+.gated :is(header, footer, main, #wheel) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+#gate {
+  --margin: 34px; /* between the sheet and the edge of the screen */
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: none;
+  background: #000;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: background-color 1.5s 0.35s;
+}
+.gated #gate {
+  display: block;
+}
+#gate:not([data-state='loading']) {
+  background: #0000;
+}
+#gate[data-state='gone'] {
+  pointer-events: none;
+}
+
+/* the sheet, with crop marks in the corners and register marks on its sides */
+.sheet {
+  position: absolute;
+  inset: 31svh 29vw;
+  transition:
+    inset 1.3s cubic-bezier(0.76, 0, 0.18, 1),
+    opacity 0.4s;
+  animation: sheet 1.2s cubic-bezier(0.2, 0.7, 0.1, 1) both;
+}
+@keyframes sheet {
+  from {
+    clip-path: inset(-40px 50%);
+  }
+  to {
+    clip-path: inset(-40px);
+  }
+}
+[data-state='open'] .sheet {
+  inset: var(--margin);
+}
+[data-state='gone'] .sheet {
+  inset: -80px;
+  opacity: 0;
+}
+
+.sheet::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid #ffffff17;
+}
+.sheet i {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  background:
+    linear-gradient(#ffffffa8, #ffffffa8) 0 100% / 18px 1px no-repeat,
+    linear-gradient(#ffffffa8, #ffffffa8) 100% 0 / 1px 18px no-repeat;
+}
+.sheet i:nth-of-type(1) {
+  top: -26px;
+  left: -26px;
+}
+.sheet i:nth-of-type(2) {
+  top: -26px;
+  right: -26px;
+  scale: -1 1;
+}
+.sheet i:nth-of-type(3) {
+  bottom: -26px;
+  left: -26px;
+  scale: 1 -1;
+}
+.sheet i:nth-of-type(4) {
+  bottom: -26px;
+  right: -26px;
+  scale: -1 -1;
+}
+.sheet u {
+  position: absolute;
+  width: 23px;
+  height: 23px;
+  opacity: 0.55;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='23' height='23' fill='none' stroke='%23fff'%3E%3Ccircle cx='11.5' cy='11.5' r='5'/%3E%3Cpath d='M11.5 1v21M1 11.5h21'/%3E%3C/svg%3E");
+}
+.sheet u:nth-of-type(1) {
+  top: -29px;
+  left: 50%;
+  translate: -50%;
+}
+.sheet u:nth-of-type(2) {
+  bottom: -29px;
+  left: 50%;
+  translate: -50%;
+}
+.sheet u:nth-of-type(3) {
+  top: 50%;
+  right: -29px;
+  translate: 0 -50%;
+}
+
+/* a printer's colour bar that fills while the page loads. gate.js sets --load from 0 to 1 */
+.bars {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--margin) / 2 - 5px);
+  display: grid;
+  gap: 4px;
+  translate: 0 -50%;
+}
+.bars i {
+  width: 9px;
+  height: 9px;
+  background: var(--patch);
+  opacity: calc(0.1 + 0.9 * min(1, max(0, var(--load, 0) * 8 - var(--n))));
+}
+.bars i:nth-child(1) {
+  --n: 0;
+  --patch: #00aeef;
+}
+.bars i:nth-child(2) {
+  --n: 1;
+  --patch: #ec008c;
+}
+.bars i:nth-child(3) {
+  --n: 2;
+  --patch: #ffd400;
+}
+.bars i:nth-child(4) {
+  --n: 3;
+  --patch: #23262b;
+}
+.bars i:nth-child(5) {
+  --n: 4;
+  --patch: #fff;
+}
+.bars i:nth-child(6) {
+  --n: 5;
+  --patch: #b5b9bd;
+}
+.bars i:nth-child(7) {
+  --n: 6;
+  --patch: #7b7f83;
+}
+.bars i:nth-child(8) {
+  --n: 7;
+  --patch: #44474b;
+}
+
+/* the whole screen is the button */
+#enter {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  touch-action: none;
+  outline: 0;
+}
+#drop {
+  position: absolute;
+  top: calc(50% - 30px);
+  left: 50%;
+  width: 220px;
+  height: 300px;
+  margin: -150px 0 0 -110px;
+  will-change: transform;
+}
+#enter span {
+  position: absolute;
+  top: calc(50% + 62px);
+  right: 0;
+  left: 0;
+}
+#enter #or {
+  top: calc(50% + 82px);
+  color: var(--dim);
+}
+#enter .typing::after {
+  content: '_';
+  animation: blink 1s steps(1) infinite;
+}
+#enter:has(#or.typing) #ask::after {
+  content: none;
+}
+#enter:focus-visible #ask {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.slug {
+  position: absolute;
+  bottom: calc(var(--margin) / 2);
+  left: var(--margin);
+  margin: 0;
+  padding-left: 14px;
+  color: var(--mid);
+  font-size: 10px;
+  translate: 0 50%;
+}
+.slug span {
+  margin-left: 1.6em;
+  color: var(--dim);
+}
+
+#skip {
+  position: absolute;
+  right: calc(var(--margin) + 4px);
+  bottom: calc(var(--margin) / 2);
+  padding-block: 2px;
+  color: var(--dim);
+  font-size: 10px;
+  opacity: 0;
+  translate: 0 50%;
+  transition:
+    opacity 0.6s 0.9s,
+    background-color 0.18s,
+    color 0.18s;
+}
+#skip:is(:hover, :focus-visible) {
+  color: #08090b;
+}
+[data-state='open'] #skip {
+  opacity: 1;
+}
+[data-state='gone'] :is(#ask, #or, .slug, .bars, #skip) {
+  opacity: 0;
+  transition: opacity 0.16s;
+}
+
+@media (max-width: 700px) {
+  #gate {
+    --margin: 27px;
+  }
+  .sheet {
+    inset: 29svh 15vw;
+  }
+  .sheet u:nth-of-type(2) {
+    display: none;
+  }
+  #skip {
+    padding-block: 8px;
+  }
+}
