@@ -424,14 +424,16 @@ function loop(now) {
     return;
   }
   if (!gate.opened && !opening.arrived && warm >= WARM_UP) return; // the black screen is still up
+
+  /* Adjust the sharpness before drawing, because a new size wipes the canvas. Leave it alone while the show is running */
+  if (opening.time < 0 || opening.arrived) quality.sample(now, gap);
+  else quality.restart();
+
   frame(clamp(gap / 1000, 0, 0.05));
   if (warm < WARM_UP && ++warm === WARM_UP) {
     gate.load(1);
     if (still || linked) opening.skip();
   }
-  /* leave the sharpness alone while the show is running */
-  if (opening.time < 0 || opening.arrived) quality.sample(now, gap);
-  else quality.restart();
 }
 
 startClock();
