@@ -1,5 +1,7 @@
 # Portfolio
 
+**[adarshsingh-portfolio.vercel.app](https://adarshsingh-portfolio.vercel.app)**
+
 My portfolio: a dark concrete print room that you enter by holding a drop of ink until it falls. More than
 120,000 particles print a new sculpture for every project as you scroll.
 
@@ -66,8 +68,7 @@ few minutes.
 
 ## Deploy
 
-Vercel builds every push. Link previews need the full address of the site: Vercel provides it, and elsewhere
-set `SITE_URL`.
+Every push to `main` goes live on Vercel. If the address ever changes, update `SITE_URL` in `vite.config.js`.
 
 ## Credits
 
