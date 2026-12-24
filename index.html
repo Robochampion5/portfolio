@@ -8,10 +8,51 @@
       name="description"
       content="Adarsh Singh, a second-year computer science student at IIIT Bangalore. Projects, open source work and contact details, in an interactive 3D print room."
     />
+    <!-- Cover the page with the opening screen from the very first paint. Without JavaScript the page stays plain -->
+    <script>
+      document.documentElement.classList.add('gated');
+    </script>
     <link rel="stylesheet" href="/src/styles/index.css" />
+    <script type="module" src="/src/index.js"></script>
   </head>
 
+  <!-- "flat" is the plain page. main.js swaps it for "live" once 3D works -->
   <body class="flat">
+    <canvas id="gl" aria-hidden="true"></canvas>
+
+    <!-- opening screen -->
+    <div id="gate" data-state="loading">
+      <div class="sheet" aria-hidden="true">
+        <i></i>
+        <i></i>
+        <i></i>
+        <i></i>
+        <u></u>
+        <u></u>
+        <u></u>
+      </div>
+      <div class="bars" aria-hidden="true">
+        <i></i>
+        <i></i>
+        <i></i>
+        <i></i>
+        <i></i>
+        <i></i>
+        <i></i>
+        <i></i>
+      </div>
+      <button id="enter" aria-label="Hold to drop the ink and enter">
+        <canvas id="drop"></canvas>
+        <span id="ask"></span>
+        <span id="or"></span>
+      </button>
+      <p class="slug">
+        Adarsh Singh
+        <span>Portfolio 2026</span>
+      </p>
+      <button id="skip" class="link">Skip intro &rarr;</button>
+    </div>
+
     <header>
       <a class="me link" href="#top">Adarsh Singh</a>
       <nav aria-label="Pages">
@@ -34,6 +75,9 @@
       <a class="btn" href="#contact">Get in touch &rarr;</a>
     </header>
 
+    <div id="wheel" aria-hidden="true"></div>
+
+    <!-- Every section needs an entry with the same id in src/sections.js -->
     <main>
       <section id="top">
         <div>
@@ -214,5 +258,11 @@
         </div>
       </section>
     </main>
+
+    <footer aria-hidden="true">
+      <span id="fps" hidden>Measuring speed</span>
+      <span id="xy">X 0.500 &middot; Y 0.500</span>
+      <span id="clock"></span>
+    </footer>
   </body>
 </html>
