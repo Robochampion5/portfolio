@@ -1,0 +1,135 @@
+/* Fonts, colours, type and buttons */
+
+@font-face {
+  font-family: 'Geist Mono';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/geist-mono.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Iosevka Light';
+  font-weight: 200;
+  font-display: swap;
+  src: url('../assets/fonts/iosevka-200.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: dark;
+  --background: #030405;
+  --ink: #e8ecef;
+  --mid: #aaaeb1;
+  --dim: #858a8d;
+  --spot: #7fa4ff; /* colour of the current section, set by main.js */
+  --gap: clamp(16px, 2.3vw, 32px); /* page margin */
+  --rail: 44px; /* room for the scroll wheel */
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html {
+  background: var(--background);
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar {
+  display: none;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  font:
+    500 11px/1.5 'Geist Mono',
+    ui-monospace,
+    SFMono-Regular,
+    monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  overflow-x: clip;
+  cursor: default;
+}
+
+h1,
+h2 {
+  margin: 0;
+  font:
+    200 clamp(50px, 6vw, 88px) / 0.92 'Iosevka Light',
+    'Geist Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: -0.02em;
+}
+
+a,
+button {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border: 1px dashed #ffffff66;
+  white-space: nowrap;
+}
+.link {
+  margin: 0 -4px;
+  padding: 3px 4px;
+}
+.btn,
+.link {
+  transition:
+    background-color 0.18s,
+    color 0.18s,
+    border-color 0.18s;
+}
+:is(.btn, .link):is(:hover, :focus-visible) {
+  color: #08090b;
+  background: var(--ink);
+  border-color: var(--ink);
+  outline: 0;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (pointer: coarse) {
+  .btn {
+    min-height: 44px;
+  }
+  .link {
+    padding-block: 10px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

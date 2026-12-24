@@ -1,0 +1,326 @@
+/*
+  The page itself. <body> has one of two classes:
+    live  3D is running. Words sit in fixed blocks, and only the current one shows
+    flat  no 3D. The same words flow as a normal page
+*/
+
+#gl {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+header,
+footer,
+#wheel {
+  transition:
+    opacity 0.9s,
+    visibility 0.9s;
+}
+
+/* ---------- header ---------- */
+
+header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  gap: clamp(28px, 5vw, 72px);
+  padding: var(--gap);
+  pointer-events: none;
+}
+header > * {
+  pointer-events: auto;
+}
+header .me {
+  padding-block: 3px;
+}
+header .btn {
+  margin-left: auto;
+}
+header nav > span {
+  display: block;
+  margin-bottom: 6px;
+  padding-block: 3px;
+  color: #787c80;
+}
+header ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+header li a {
+  display: inline-block;
+  color: var(--dim);
+}
+header li a[aria-current] {
+  color: var(--ink);
+}
+header li a[aria-current]::before {
+  content: '\25AA';
+  margin-right: 0.7em;
+  color: var(--spot);
+}
+header li a:is(:hover, :focus-visible)::before {
+  color: inherit;
+}
+
+/* ---------- scroll wheel ---------- */
+
+#wheel {
+  --bar: clamp(24px, 4.6vh, 46px);
+  position: fixed;
+  top: 50%;
+  left: calc(var(--gap) - 14px);
+  z-index: 3;
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  translate: 0 -50%;
+}
+#wheel.held {
+  cursor: grabbing;
+}
+#wheel i {
+  position: relative;
+  display: block;
+  width: 3px;
+  height: var(--bar);
+  background: #ffffff40;
+  transition: background-color 0.2s;
+}
+#wheel b {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  width: 3px;
+  height: var(--bar);
+  background: #fff;
+  transform: translateY(calc(var(--p, 0) * (var(--bar) + 6px))) scale(var(--w, 1), var(--v, 1));
+}
+#wheel span {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  color: var(--dim);
+  font-style: normal;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  translate: -6px -50%;
+  transition: 0.2s;
+}
+#wheel i.now span {
+  color: var(--ink);
+}
+#wheel:is(:hover, .held) i {
+  background: #ffffff66;
+}
+#wheel:is(:hover, .held) span {
+  opacity: 1;
+  translate: 0 -50%;
+}
+#wheel:is(:hover, .held) ~ main section > div.on {
+  opacity: 0.07;
+}
+
+/* ---------- sections ---------- */
+
+main {
+  position: relative;
+  z-index: 1;
+}
+section {
+  height: 190svh;
+}
+#contact {
+  height: 100svh;
+}
+section > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  min-height: 100svh;
+  padding: var(--gap);
+}
+#top > div {
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+section p {
+  margin: 0;
+}
+h2 {
+  min-height: 0.92em;
+  text-shadow: 0 0 30px #000;
+}
+
+.live main {
+  pointer-events: none;
+}
+.live section > div {
+  position: fixed;
+  bottom: clamp(24px, 5.4vh, 52px);
+  left: calc(var(--gap) + var(--rail));
+  z-index: 2;
+  width: min(480px, 100vw - 2 * var(--gap) - var(--rail));
+  min-height: 0;
+  padding: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.11s,
+    visibility 0.11s;
+}
+.live section > div.on {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 0.3s 0.1s,
+    visibility 0s 0.1s;
+}
+.live #top > div {
+  left: var(--gap);
+  width: calc(100vw - 2 * var(--gap));
+}
+
+section .tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.tags span {
+  padding: 4px 6px;
+  border: 1px solid #ffffff33;
+  color: var(--mid);
+  line-height: 1;
+}
+
+section .say {
+  max-width: 54ch;
+  margin: 14px 0 20px;
+  color: #b9bdc1;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.7;
+  letter-spacing: 0;
+  text-shadow: 0 0 12px #000;
+  text-transform: none;
+}
+#say {
+  min-height: 1.5em;
+  color: var(--mid);
+}
+
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 22px;
+  margin: 0 0 22px;
+  text-shadow: 0 0 12px #000;
+}
+dt {
+  color: var(--dim);
+}
+dd {
+  margin: 0;
+  color: var(--mid);
+}
+
+.go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+}
+
+/* ---------- small print ---------- */
+
+footer {
+  position: fixed;
+  right: var(--gap);
+  bottom: var(--gap);
+  z-index: 2;
+  display: flex;
+  gap: clamp(24px, 6vw, 96px);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* ---------- no 3D ---------- */
+
+.flat :is(#wheel, footer) {
+  display: none;
+}
+.flat header {
+  position: absolute;
+}
+.flat section {
+  height: auto;
+  padding-block: 36px;
+}
+.flat section > div {
+  min-height: 0;
+}
+.flat #top {
+  padding-top: 210px;
+}
+.flat .sr {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+}
+
+/* ---------- small screens ---------- */
+
+@media (pointer: coarse) {
+  #wheel {
+    pointer-events: none;
+  }
+}
+@media (max-width: 900px) {
+  footer {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  :root {
+    --rail: 0px;
+  }
+  header nav {
+    display: none;
+  }
+  header::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    height: 30svh;
+    background: linear-gradient(#020304f2, #020304b8 38%, #02030400);
+  }
+  #wheel {
+    --bar: 20px;
+  }
+  #wheel :is(i, b) {
+    width: 2px;
+  }
+  .live section > div {
+    width: calc(100vw - 2 * var(--gap));
+  }
+  #about dl {
+    display: none;
+  }
+}
