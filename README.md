@@ -28,6 +28,9 @@ site: press <kbd>M</kbd> and the building opens up, with everything in it still 
 | Open source  | Two branches that leave the main line and are merged again                                     |
 | Contact      | An echo wall. Behind it the beads fly home, turn back into a drop, and everything starts again |
 
+Every door has a frame of light in the colour of the room behind it, with the name of that room above. The frames are
+soft from far away and get brighter as you come closer.
+
 The daylight follows the clock in Bangalore. Add `?time=18:10` to the address to see another hour.
 
 ### Getting around
@@ -68,11 +71,13 @@ src/
   ride.js                the camera's way through all rooms, worked out from the plan
   walk.js                walking and swimming: walls, steps, and the space around each sculpture
   flood.js               the stepwell as a tank: when it fills, when its doors open
+  exits.js               the ways out of every room: where they are, and where they lead
   camera.js              rides or walks, and moves smoothly from one to the other
   scroll.js, quality.js  scroll position; sharpness traded for speed
   opening/               the drop, holding it, and the clock that starts when it lands
   scene/
     building.js          walls, wet floors, lamps, running lights, reflection
+    frames.js            the frames of light around the doors, and the names above them
     air.js, sky.js       mist, light shafts, dust; daylight by the clock
     particles.js         the particle simulation and how each bead is drawn
     shapes.js            the sculptures, as clouds of points
@@ -94,9 +99,9 @@ tools/
 
 1. Write its words as a `<section>` in `index.html`, and add an entry with the same `id` to `src/rooms.js`.
 2. Write a function in `src/scene/shapes.js` that returns the sculpture's points, and add it to `makers`.
-3. Change the walls in `tools/bake/floor.py` and the outlines in `src/ui/plan.js`, then run `npm run bake`. It needs a
-   C compiler, numpy, scipy and opencv-python, and takes about a quarter of an hour. `npm test` tells you if a wall is
-   in the way.
+3. Change the walls in `tools/bake/floor.py`, the outlines in `src/ui/plan.js` and the doors in `src/exits.js`, then
+   run `npm run bake`. It needs a C compiler, numpy, scipy and opencv-python, and takes about a quarter of an hour.
+   `npm test` tells you if a wall is in the way, or if a door leads somewhere else than it says.
 
 `npm run robot` rebuilds the arm (needs `pip install bpy`), and `npm run year` reads the past year from GitHub.
 
@@ -109,6 +114,9 @@ tools/
 - **Light.** Daylight, lamps and the glow of the sculptures are traced separately into three small images and mixed
   live. That is how the time of day can change and a room can go dark without tracing anything again. Reflections, the
   torch and the robot's shadow are live.
+- **Doors.** The light that a frame throws on the concrete and the wet floor is worked out exactly for every pixel, with
+  the formula for a thin straight lamp. The light itself is drawn as a flat ribbon that always faces you, shaded as if
+  it were a round tube, so its edges stay smooth from any distance.
 - **Robot.** Modelled in Blender by a script. The page works out its joints for every frame from where the nozzle has
   to be, and gives them weight, so they speed up and slow down like the real thing.
 - **Water.** Thirty waves that travel at their true speed, on top of a simulation that rain, spouts, your pointer and
