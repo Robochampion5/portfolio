@@ -13,7 +13,8 @@ into the first.
 
 ![The floor as a model: nine rooms, each lit in its own colour](docs/floor.jpg)
 
-It is a B2 press sheet at 1:100, so 70.7 by 50 metres. The dotted line is the ride.
+It is a B2 press sheet at 1:100, so 70.7 by 50 metres. The dotted line is the ride. This picture is the index of the
+site: press <kbd>M</kbd> and the building opens up, with everything in it still moving.
 
 | Room         | What happens there                                                                             |
 | ------------ | ---------------------------------------------------------------------------------------------- |
@@ -21,7 +22,7 @@ It is a B2 press sheet at 1:100, so 70.7 by 50 metres. The dotted line is the ri
 | About        | The lights go out and your pointer is a torch. The towers are my year on GitHub, one per day   |
 | Nyaya Setu   | Two squares held level by a bridge over black water                                            |
 | Munimji      | Eight ribs that fan out like the awning of a shop                                              |
-| Will It Sink | A stepwell. It floods, step by step, and the car floats                                        |
+| Will It Sink | Glass doors close and the room floods over your head, with the car afloat above you            |
 | Drying line  | Five cloth prints. They sway when you pass, and each one leads to its room                     |
 | ParkNear     | A car park whose columns slipped off the grid                                                  |
 | Open source  | Two branches that leave the main line and are merged again                                     |
@@ -35,6 +36,7 @@ The daylight follows the clock in Bangalore. Add `?time=18:10` to the address to
 | ---------------------------- | -------------------------------------------- |
 | Scroll                       | Ride through the floor, in either direction  |
 | <kbd>W A S D</kbd> or arrows | Walk. Scroll again to carry on with the ride |
+| Look up or down under water  | Swim that way                                |
 | <kbd>Shift</kbd>             | Hurry                                        |
 | Drag                         | Look around while you walk                   |
 | <kbd>M</kbd>                 | Floor plan. Click a room to go there         |
@@ -49,7 +51,7 @@ npm install
 npm run dev      # local server with live reload
 npm run build    # production build in dist/
 npm run preview  # serve that build
-npm test         # walks through the building, and tests the speed control
+npm test         # walks through the building, floods it, and tests the speed control
 npm run check    # lint, formatting, tests and build
 ```
 
@@ -64,7 +66,8 @@ src/
   rooms.js               one entry per room: sculpture, colours, where you stand
   director.js            which room is on: words, flying beads, light, the second drop
   ride.js                the camera's way through all rooms, worked out from the plan
-  walk.js                walking: walls, steps and water
+  walk.js                walking and swimming: walls, steps, and the space around each sculpture
+  flood.js               the stepwell as a tank: when it fills, when its doors open
   camera.js              rides or walks, and moves smoothly from one to the other
   scroll.js, quality.js  scroll position; sharpness traded for speed
   opening/               the drop, holding it, and the clock that starts when it lands
@@ -75,11 +78,13 @@ src/
     shapes.js            the sculptures, as clouds of points
     robot.js             the arm: joints, behaviour, materials
     torch.js, city.js    the torch and its shadows; the GitHub year
-    water.js             the stepwell: waves, surface, spouts
+    water.js, waves.js   the water: its surface from above and below, natural waves, the light they focus
+    spouts.js, gates.js  what fills the stepwell; the glass doors that keep the water in
+    model.js, mini.js    the floor as a model, cut open and seen from above; the mini map
     posters.js           cloth prints on the line. poster-art.js draws them
     fluid.js, post.js    air that the pointer stirs; bloom and colour grade
-  ui/                    floor plan and mini map, scroll wheel, labels, readouts
-tests/                   rides and walks through the building; made-up slow machines
+  ui/                    index and mini map, scroll wheel, labels, readouts
+tests/                   rides, walks and swims through the building; made-up slow machines
 tools/
   bake/                  the building itself, and the path tracer that computes its light
   robot/                 the model of the robot arm, as a Blender script
@@ -89,11 +94,11 @@ tools/
 
 1. Write its words as a `<section>` in `index.html`, and add an entry with the same `id` to `src/rooms.js`.
 2. Write a function in `src/scene/shapes.js` that returns the sculpture's points, and add it to `makers`.
-3. Change the walls in `tools/bake/floor.py` and the drawing in `src/ui/plan.js`, then run `npm run bake`. It needs a
-   C compiler, numpy and opencv-python, and takes about half an hour. `npm test` tells you if a wall is in the way.
+3. Change the walls in `tools/bake/floor.py` and the outlines in `src/ui/plan.js`, then run `npm run bake`. It needs a
+   C compiler, numpy, scipy and opencv-python, and takes about a quarter of an hour. `npm test` tells you if a wall is
+   in the way.
 
-`npm run robot` rebuilds the arm (needs `pip install bpy`), and `npm run year` reads the past
-year from GitHub.
+`npm run robot` rebuilds the arm (needs `pip install bpy`), and `npm run year` reads the past year from GitHub.
 
 ## How it works
 
@@ -106,7 +111,12 @@ year from GitHub.
   torch and the robot's shadow are live.
 - **Robot.** Modelled in Blender by a script. The page works out its joints for every frame from where the nozzle has
   to be, and gives them weight, so they speed up and slow down like the real thing.
-- **Water.** A wave simulation on a grid that rain, spouts, your pointer and your feet push around.
+- **Water.** Thirty waves that travel at their true speed, on top of a simulation that rain, spouts, your pointer and
+  your feet push around. A sheet of light rays goes through those waves, so the bright net on the floor is the real
+  one. Seen from below, the surface is a round window with a mirror around it, as it is in nature. Water swallows red
+  before blue, and it is measured along every line of sight, so half of the picture can be under water.
+- **Map.** The index and the mini map draw the building itself, with its real light, cut off at 2.7 metres. The beads in
+  it are the real ones too, so you can watch them fly from room to room.
 - **Speed.** The page measures the screen's refresh rate. If frames run late it tries a lower resolution, and keeps it
   only if that helps, because a battery saver can be the reason too.
 - **Without 3D.** If WebGL or JavaScript is missing, the same content shows as a normal page. With reduced motion
