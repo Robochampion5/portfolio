@@ -2,10 +2,43 @@
 
 **[adarshsingh-portfolio.vercel.app](https://adarshsingh-portfolio.vercel.app)**
 
-My portfolio: a dark concrete print room that you enter by holding a drop of ink until it falls. More than
-120,000 particles print a new sculpture for every project as you scroll.
+My portfolio is a building: nine dark concrete rooms on one floor, with a project in each. Scroll and you ride
+through all of them, or press <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> and walk. More than 120,000 beads
+fly ahead of you through the doors and become a new sculpture in every room. The way out of the last room leads back
+into the first.
 
-![A pearly ribbon sculpture over a pool of ink in a dark concrete room](public/share.jpg)
+![A robot arm printing a pearly ribbon sculpture in a dark concrete hall](public/share.jpg)
+
+## The floor
+
+![Floor plan](docs/floor-plan.svg)
+
+It is a B2 press sheet at 1:100, so 70.7 by 50 metres. The dotted line is the ride.
+
+| Room         | What happens there                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------------- |
+| Start        | A robot arm prints the first sculpture, touches it up, and follows your pointer                |
+| About        | The lights go out and your pointer is a torch. The towers are my year on GitHub, one per day   |
+| Nyaya Setu   | Two squares held level by a bridge over black water                                            |
+| Munimji      | Eight ribs that fan out like the awning of a shop                                              |
+| Will It Sink | A stepwell. It floods, step by step, and the car floats                                        |
+| Drying line  | Five cloth prints. They sway when you pass, and each one leads to its room                     |
+| ParkNear     | A car park whose columns slipped off the grid                                                  |
+| Open source  | Two branches that leave the main line and are merged again                                     |
+| Contact      | An echo wall. Behind it the beads fly home, turn back into a drop, and everything starts again |
+
+The daylight follows the clock in Bangalore. Add `?time=18:10` to the address to see another hour.
+
+### Getting around
+
+| Key                          |                                              |
+| ---------------------------- | -------------------------------------------- |
+| Scroll                       | Ride through the floor, in either direction  |
+| <kbd>W A S D</kbd> or arrows | Walk. Scroll again to carry on with the ride |
+| <kbd>Shift</kbd>             | Hurry                                        |
+| Drag                         | Look around while you walk                   |
+| <kbd>M</kbd>                 | Floor plan. Click a room to go there         |
+| <kbd>F</kbd>                 | Frames per second, and how sharp the picture |
 
 ## Run it
 
@@ -16,7 +49,7 @@ npm install
 npm run dev      # local server with live reload
 npm run build    # production build in dist/
 npm run preview  # serve that build
-npm test         # the speed control against made-up machines
+npm test         # walks through the building, and tests the speed control
 npm run check    # lint, formatting, tests and build
 ```
 
@@ -27,46 +60,57 @@ index.html               all the words on the page
 404.html                 page not found
 src/
   index.js               entry: the opening screen first, then the 3D page
-  main.js                scroll, camera, light and the frame loop
-  sections.js            one entry per section: sculpture, colours, camera
-  quality.js             trades sharpness for speed to hold the screen's frame rate
-  opening/               the ink drop, holding it, and the clock that starts when it lands
+  main.js                loads everything, connects it, and runs the frame loop
+  rooms.js               one entry per room: sculpture, colours, where you stand
+  director.js            which room is on: words, flying beads, light, the second drop
+  ride.js                the camera's way through all rooms, worked out from the plan
+  walk.js                walking: walls, steps and water
+  camera.js              rides or walks, and moves smoothly from one to the other
+  scroll.js, quality.js  scroll position; sharpness traded for speed
+  opening/               the drop, holding it, and the clock that starts when it lands
   scene/
-    room.js              walls, wet floor, moving lights, mist, reflection
-    shapes.js            the sculptures, as clouds of points
+    building.js          walls, wet floors, lamps, running lights, reflection
+    air.js, sky.js       mist, light shafts, dust; daylight by the clock
     particles.js         the particle simulation and how each bead is drawn
-    fluid.js             air that the pointer stirs
-    post.js              bloom and colour grade
-  ui/                    scroll wheel, labels, small readouts
-tests/                   plays made-up machines against quality.js
-tools/bake/              path tracer that computes the light in the room
+    shapes.js            the sculptures, as clouds of points
+    robot.js             the arm: joints, behaviour, materials
+    torch.js, city.js    the torch and its shadows; the GitHub year
+    water.js             the stepwell: waves, surface, spouts
+    posters.js           cloth prints on the line. poster-art.js draws them
+    fluid.js, post.js    air that the pointer stirs; bloom and colour grade
+  ui/                    floor plan and mini map, scroll wheel, labels, readouts
+tests/                   rides and walks through the building; made-up slow machines
+tools/
+  bake/                  the building itself, and the path tracer that computes its light
+  robot/                 the model of the robot arm, as a Blender script
 ```
 
-### Add a project
+### Add or change a room
 
-1. Write a `<section id="my-project">` in `index.html`, and a link to it in the header.
+1. Write its words as a `<section>` in `index.html`, and add an entry with the same `id` to `src/rooms.js`.
 2. Write a function in `src/scene/shapes.js` that returns the sculpture's points, and add it to `makers`.
-3. Add an entry with the same `id` to `src/sections.js`, in page order.
+3. Change the walls in `tools/bake/floor.py` and the drawing in `src/ui/plan.js`, then run `npm run bake`. It needs a
+   C compiler, numpy and opencv-python, and takes about half an hour. `npm test` tells you if a wall is in the way.
 
-### Change the room
-
-Edit `tools/bake/scene.py`, then run `npm run bake` (needs a C compiler, numpy and opencv-python). It takes a
-few minutes.
+`npm run robot` rebuilds the arm (needs `pip install bpy`), `npm run year` reads the past year from GitHub, and
+`npm run plan` draws the picture above.
 
 ## How it works
 
-- **Particles.** Each bead keeps its position, speed and heat in floating point textures, and a fragment
-  shader moves all of them every frame. Beads are drawn as points shaded to look like little balls.
-- **Sculptures.** Points are sampled evenly over simple meshes. The two ribbons are pure maths instead: a torus
-  turning in four dimensions, and a band tied in a trefoil knot.
-- **Fluid.** The pointer pushes a small 2D fluid simulation, and the beads are carried by it. An invisible box
-  holds them in.
-- **Light.** The room's light is path traced ahead of time into two small images, so it costs nothing while the
-  page runs. The floor reflection, moving edge lights and mist are live.
-- **Speed.** The page measures the screen's refresh rate. If frames run late it tries a lower resolution, and
-  keeps it only if that helps, because a battery saver can be the reason too. Press <kbd>F</kbd> to see the numbers.
-- **Without 3D.** If WebGL or JavaScript is missing, the same content shows as a normal page. With reduced
-  motion turned on, the opening is skipped and nothing drifts.
+- **Beads.** Each bead keeps its position, speed and heat in floating point textures, and a fragment shader moves all
+  of them every frame. Between two rooms they follow a curve through the doors in five twisting strands.
+- **Building.** The plan is a list of boxes in one Python file. The same file feeds the path tracer, the ride, the
+  walls you bump into and the lines of light along the edges.
+- **Light.** Daylight, lamps and the glow of the sculptures are traced separately into three small images and mixed
+  live. That is how the time of day can change and a room can go dark without tracing anything again. Reflections, the
+  torch and the robot's shadow are live.
+- **Robot.** Modelled in Blender by a script. The page works out its joints for every frame from where the nozzle has
+  to be, and gives them weight, so they speed up and slow down like the real thing.
+- **Water.** A wave simulation on a grid that rain, spouts, your pointer and your feet push around.
+- **Speed.** The page measures the screen's refresh rate. If frames run late it tries a lower resolution, and keeps it
+  only if that helps, because a battery saver can be the reason too.
+- **Without 3D.** If WebGL or JavaScript is missing, the same content shows as a normal page. With reduced motion
+  turned on, the opening is skipped, nothing drifts, and the camera cuts from room to room.
 
 ## Deploy
 

@@ -17,7 +17,8 @@
     "check": "eslint . && prettier --check . && node --test && vite build",
     "bake": "python3 tools/bake/bake.py",
     "robot": "python3 tools/robot/robot.py",
-    "year": "node tools/github-year.mjs"
+    "year": "node tools/github-year.mjs",
+    "plan": "node tools/plan-svg.mjs"
   },
   "dependencies": {
     "three": "0.180.0"
