@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { touch } from '../device.js';
-import { looks, roomAt, rooms } from '../rooms.js';
+import { indexOf, looks, roomAt, rooms } from '../rooms.js';
 import { DOORS, ROOMS, WAYS } from '../ui/plan.js';
 import { sideOf } from './building.js';
 import { MOTION, STOPS } from './particles.js';
@@ -155,8 +155,8 @@ function buildGeometry(floor) {
       9,
     );
   }
-  /* a strip on the floor. The numbers in "lights" run across it, for the soft edges */
-  const strip = ([x0, z0], [x1, z1], wide, y, kind) => {
+  /* a strip on the floor. The numbers in "lights" run across it, for the soft edges. A door has two rooms instead of a colour */
+  const strip = ([x0, z0], [x1, z1], wide, y, kind, colour = [1, 1, 1]) => {
     const long = Math.hypot(x1 - x0, z1 - z0);
     const [nx, nz] = [((z1 - z0) / long) * wide, (-(x1 - x0) / long) * wide];
     quad(
@@ -173,12 +173,21 @@ function buildGeometry(floor) {
         [long, 1],
         [0, 1],
       ],
-      [1, 1, 1],
+      colour,
       kind,
       9,
     );
   };
-  for (const [x0, z0, x1, z1] of DOORS) strip([x0, z0], [x1, z1], 0.62, 0.03, DOOR);
+  /* like the frames in the building, each side of a door has the colour of the room it leads to */
+  for (const [x0, z0, x1, z1, ...ids] of DOORS) {
+    const [one, other] = ids.map(indexOf);
+    const beside = (side) => {
+      const k = (1.2 * side) / Math.hypot(x1 - x0, z1 - z0);
+      return roomAt((x0 + x1) / 2 + (z1 - z0) * k, (z0 + z1) / 2 - (x1 - x0) * k);
+    };
+    const turned = beside(1) === one || beside(-1) === other;
+    strip([x0, z0], [x1, z1], 0.62, 0.03, DOOR, turned ? [one, other, 0] : [other, one, 0]);
+  }
   /* the way the ride takes, as a dotted line */
   const way = new THREE.CatmullRomCurve3(
     floor.loop.map(([x, z]) => vec3(x, 0, z)),
@@ -278,7 +287,10 @@ export function buildModel(floor, building, live) {
           float here = r > 8.5 ? 0. : uHere[id];
           vec3 ink = uRoomInk[id], c;
           if (k > 5.5) c = vec3(.16, .19, .25);
-          else if (k > 4.5) c = vec3(1., .66, .34) * (.05 + .75 * exp(-vL.y * vL.y * 11.)) * smoothstep(1., .5, abs(vL.y)) + ink * .02;
+          else if (k > 4.5) {
+            vec3 to = uRoomInk[int((vL.y < 0. ? a.x : a.y) + .5)];
+            c = (to * .85 + .05) * (.12 + .88 * exp(-sq((abs(vL.y) - .45) * 3.))) * smoothstep(1., .75, abs(vL.y)) * smoothstep(.0, .12, abs(vL.y));
+          }
           else if (k > 3.5) c = r > 8.5 ? vec3(.10, .13, .18) : mix(vec3(.17, .21, .29), ink * 1.5 + .10, .25 + .75 * here) * (1. + 1.6 * here);
           else if (k > 2.5) c = vec3(.010, .0125, .017) * smoothstep(${BLOCK[4].toFixed(1)}, ${CUT.toFixed(1)}, w.y);
           else if (k > 1.5) c = vec3(.0125, .0155, .021);
