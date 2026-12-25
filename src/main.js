@@ -13,6 +13,7 @@ import { buildAir } from './scene/air.js';
 import { buildBuilding, dustSize } from './scene/building.js';
 import { buildCity, total } from './scene/city.js';
 import { buildFluid, HALF } from './scene/fluid.js';
+import { buildFrames } from './scene/frames.js';
 import { buildGates } from './scene/gates.js';
 import { floorMarks, wallWords } from './scene/marks.js';
 import { buildMini } from './scene/mini.js';
@@ -122,7 +123,13 @@ gate.load(0.88);
 
 const scene = new THREE.Scene();
 const { floor, robot } = baked;
-const building = buildBuilding(scene, renderer, { ...baked, paint: wallWords(), marks: floorMarks() });
+const frames = buildFrames(scene);
+const building = buildBuilding(scene, renderer, {
+  ...baked,
+  paint: wallWords(),
+  marks: floorMarks(),
+  frames,
+});
 const box = buildAir(scene, floor, baked.concrete, dustSize);
 const particles = buildParticles(scene, renderer);
 const inTheAir = [...box.air, particles.rain]; // drawn before or after the water of the stepwell, see scene/water.js
@@ -468,6 +475,20 @@ function updateLight(dt) {
   }
 }
 
+/* the frames around the doors. A door that is shut has a dim one, and in the dark room a little light is enough */
+function updateFrames(dt) {
+  const riding = !walk.me.on;
+  const { x, z } = camera.position;
+  /* on the ride the names are only there between two stops, where they do not get in the way of the words */
+  const index = position % ROUND;
+  const named = riding ? smooth(0.1, 0.3, Math.abs(index - Math.round(index))) : 1;
+  frames.step(dt, camera.position, named, ({ room, to, from }) => {
+    const shut = room === FLOOD || to === FLOOD ? 1 - flood.open : 0;
+    const dim = (1 - 0.7 * shut) * (room === ABOUT ? 1 - 0.5 * uniforms.uDark.value : 1);
+    return riding ? dim * lerp(0.2, 0.7, smooth(2, 8, from(x, z))) : dim;
+  });
+}
+
 /* the stepwell floods while you are there, by itself, and faster if you scroll. The water is gone before a door opens */
 function updateWater(dt) {
   const { x, y, z } = camera.position;
@@ -603,6 +624,7 @@ function update(dt) {
   moveCamera(dt);
   updateLight(dt);
   updateWater(dt);
+  updateFrames(dt);
   pressBox(dt);
   updateRain();
   placeBeads();
@@ -776,6 +798,7 @@ if (import.meta.env.DEV && location.hash === '#by-hand') {
     camera,
     renderer,
     building,
+    frames,
     particles,
     uniforms,
     rooms,

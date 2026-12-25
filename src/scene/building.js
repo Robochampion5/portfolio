@@ -1,6 +1,7 @@
 // The building: baked light in three layers, wet floors with a live reflection, and lights that run along the edges.
 import * as THREE from 'three';
 import { touch } from '../device.js';
+import { GAP, OFF } from '../exits.js';
 import { roomAt, rooms } from '../rooms.js';
 import { ARM_SHADE, GLSL, NOZZLES, PITCH, ROUND, TANK, uniforms, vec3 } from './shared.js';
 
@@ -116,9 +117,53 @@ const VERTEX = /* glsl */ `
   }
 `;
 
+/* the light of the frames around the doors of this room, see scene/frames.js */
+const FRAMES = /* glsl */ `
+  uniform vec4 uFeet[MOST], uShine[MOST], uSign[MOST];
+  uniform float uNamed;
+  // what a thin straight lamp from a to b gives to a surface at 0, 0, 0
+  float lampLine(vec3 a, vec3 b, vec3 n) {
+    vec3 d = b - a;
+    float size = length(d);
+    d /= size;
+    float s = dot(a, d), t = s + size;
+    vec3 h = a - d * s;
+    float hh = dot(h, h) + .025, r = sqrt(hh + s * s), q = sqrt(hh + t * t);
+    return max(dot(n, h) / hh * (t / q - s / r) + dot(n, d) * (1. / r - 1. / q), 0.);
+  }
+  vec3 framesOn(vec3 w, vec3 n) {
+    vec3 sum = vec3(0.);
+    for (int i = 0; i < MOST; i++) {
+      vec4 f = uFeet[i], shine = uShine[i], mark = uSign[i];
+      if (shine.w < .1) break;
+      // along the wall, up, and away from the wall. A curved wall is made straight first
+      vec2 u = f.zw - f.xy, d = w.xz - f.xy;
+      float wide = length(u);
+      u /= wide;
+      float s = dot(d, u), off = dot(d, vec2(-u.y, u.x));
+      off += mark.z * (1. - sq(s / wide * 2. - 1.));
+      float far = length(vec2(max(max(-s, s - wide), 0.), off));
+      if (far > 8. || off < -.6) continue;
+      vec3 p = vec3(s, w.y, off), m = vec3(dot(n.xz, u), n.y, dot(n.xz, vec2(-u.y, u.x)));
+      float k = 0.;
+      if (mark.w > .5) {
+        vec3 a = vec3(-GAP, 0., OFF) - p, b = vec3(wide + GAP, 0., OFF) - p, up = vec3(0., shine.w + GAP, 0.);
+        k = lampLine(a, a + up, m) + lampLine(b, b + up, m) + lampLine(a + up, b + up, m);
+      }
+      if (mark.y > .1) {
+        vec3 c = vec3(mark.x, shine.w + .7, OFF + .02) - p;
+        k += lampLine(c - vec3(mark.y, 0., 0.), c + vec3(mark.y, 0., 0.), m) * .45 * uNamed;
+      }
+      sum += shine.rgb * k * smoothstep(8., 4., far) * smoothstep(-.6, -.05, off);
+    }
+    return sum;
+  }
+`;
+
 const FRAGMENT =
   GLSL +
   ARM_SHADE +
+  FRAMES +
   /* glsl */ `
   uniform sampler2D tS, tL, tG, tC, tR, tPaint, tMarks;
   uniform vec3 uMax;
@@ -192,8 +237,7 @@ const FRAGMENT =
       float q = dot(near, near);
       E += vec3(.85, .95, 1.15) * uEyes * out_ * .021 * (.4 + .6 * max(dot(vN, near) / sqrt(q), 0.)) / (1. + q * .05);
     }
-    vec3 beam = torchOn(vW, vN);
-    E += beam + swarmOn(vW, vN);
+    E += torchOn(vW, vN) + swarmOn(vW, vN) + framesOn(vW, vN) * .36 * on * uLight;
 
     #ifdef GROUND_FACE
     // paint on the floor
@@ -298,7 +342,7 @@ const FRAGMENT =
   }
 `;
 
-export function buildBuilding(scene, renderer, { floor, sky, lamps, glow, concrete, paint, marks }) {
+export function buildBuilding(scene, renderer, { floor, sky, lamps, glow, concrete, paint, marks, frames }) {
   concrete.wrapS = concrete.wrapT = THREE.RepeatWrapping;
   concrete.generateMipmaps = true;
   concrete.minFilter = THREE.LinearMipmapLinearFilter;
@@ -323,20 +367,20 @@ export function buildBuilding(scene, renderer, { floor, sky, lamps, glow, concre
     uTrays: { value: TRAYS },
     uSheet: { value: new THREE.Vector4(-35.35, -23.3, 70.7, 50) },
   };
-  const material = (ground) =>
+  /* one for the ground and one for the rest of every room, because each room has its own doors */
+  const material = ({ ground, room }) =>
     new THREE.ShaderMaterial({
       polygonOffset: true,
       polygonOffsetFactor: 1,
       polygonOffsetUnits: 1,
-      defines: ground ? { GROUND_FACE: 1 } : {},
-      uniforms: { ...uniforms, ...own },
+      defines: { MOST: frames.most, OFF, GAP, ...(ground ? { GROUND_FACE: 1 } : {}) },
+      uniforms: { ...uniforms, ...own, ...frames.sets[room] },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
     });
-  const [plain, ground] = [material(false), material(true)];
   const grounds = [];
   for (const part of buildFaces(floor)) {
-    const m = new THREE.Mesh(part.geometry, part.ground ? ground : plain);
+    const m = new THREE.Mesh(part.geometry, material(part));
     m.name = `${rooms[part.room].id}${part.ground ? ' ground' : ''}`;
     if (part.ground) grounds.push(m);
     scene.add(m);
