@@ -18,6 +18,18 @@ export const PITCH = 0.165;
 /* the round room, and the stepwell */
 export const ROUND = { x: -23.6, z: 2.2, radius: 8.55 };
 export const WELL = { x0: 14.3, x1: 34.7, z0: -22.9, z1: -12.2, floor: -2 };
+/* the room around the stepwell. It can fill up like a tank. The same numbers as in tools/bake/floor.py */
+export const TANK = { x0: 12.1, x1: 35.35, z0: -23.3, z1: -10.3, low: -1.55, full: 4.25 };
+export const WET = 1; // the layer of things that are drawn in front of the water, see scene/water.js
+/* lamps in its walls, for when it is under water: x, y, z, and the way they shine */
+export const POOL_LAMPS = [
+  [14.6, 0.85, -23.26, 0, 1],
+  [21.6, 0.85, -23.26, 0, 1],
+  [30.6, 0.85, -23.26, 0, 1],
+  [35.31, 0.85, -18.6, -1, 0],
+  [33.2, 0.85, -10.34, 0, -1],
+  [20.2, 0.85, -10.34, 0, -1],
+];
 
 export const uniforms = {
   uT: { value: 0 }, // seconds
@@ -57,6 +69,13 @@ export const uniforms = {
   tArm: { value: null },
 
   uWater: { value: WELL.floor - 0.2 }, // height of the water in the stepwell
+  uPool: { value: 0 }, // its lamps, off or on
+  uDamp: { value: WELL.floor }, // how high its walls are still wet
+  uStirred: { value: 0 }, // how much air the water carries: 0 calm, 1 while it rushes in
+  uDive: { value: 0 }, // 1 while the camera is under water
+  uSpill: { value: new THREE.Vector4() }, // water that got out through the two doors: how far, and how wet, west then south
+  tWaves: { value: null }, // slope in x and z, and height, of a sheet of natural waves
+  tCaustic: { value: null }, // the light those waves focus
 };
 /* the invisible sheet the fluid lives on: it always faces the camera */
 export const airPlane = { uRt: { value: vec3(1, 0, 0) }, uUp: { value: vec3(0, 1, 0) } };
@@ -65,10 +84,11 @@ const v = (n) => n.toFixed(2);
 
 export const GLSL = /* glsl */ `
   uniform float uT, uWave, uPulse, uFlash, uLight, uWire, uFog, uDraw, uVoid, uHold, uHit, uRip, uHead, uPrint, uDark,
-    uTorch, uWater, uArm;
+    uTorch, uWater, uArm, uPool, uDamp, uStirred, uDive;
   uniform vec3 uSky, uLamp, uTorchAt, uTorchTo, uPulseAt, uSwarmInk, uInks[9];
-  uniform vec4 uSwarm;
+  uniform vec4 uSwarm, uSpill;
   uniform mat4 uTorchView, uArmView;
+  uniform sampler2D tWaves, tCaustic;
   uniform highp sampler2DShadow tTorch, tArm;
   float sq(float x) {
     return x * x;
@@ -158,9 +178,77 @@ export const GLSL = /* glsl */ `
     return uSwarmInk * uSwarm.w * (.25 + .75 * max(dot(n, d) / sqrt(far), 0.)) / (1.1 + far * .55) * exp(-far * .012);
   }
 
-  /* ---------- the water in the stepwell ---------- */
-  float inWell(vec3 w) {
-    return step(${v(WELL.x0)}, w.x) * step(w.x, ${v(WELL.x1)}) * step(${v(WELL.z0)}, w.z) * step(w.z, ${v(WELL.z1)});
+  /* ---------- the water in the stepwell, and in the whole room when it floods ---------- */
+  const vec3 TANK_LOW = vec3(${v(TANK.x0 - 0.25)}, -2.7, ${v(TANK.z0 - 0.02)}), TANK_HIGH = vec3(${v(TANK.x1 + 0.02)}, 9., ${v(TANK.z1 + 0.25)});
+  float inTank(vec3 w) {
+    return step(TANK_LOW.x, w.x) * step(w.x, TANK_HIGH.x) * step(TANK_LOW.z, w.z) * step(w.z, TANK_HIGH.z);
+  }
+  // the stretch of water between the eye and a point: where it begins and where it ends
+  vec2 dive(vec3 w) {
+    if (uWater < ${v(WELL.floor)}) return vec2(0.);
+    vec3 d = w - cameraPosition;
+    float far = length(d);
+    d /= far;
+    d = mix(d, vec3(1e-5), lessThan(abs(d), vec3(1e-5)));
+    vec3 a = (TANK_LOW - cameraPosition) / d, b = (vec3(TANK_HIGH.x, uWater, TANK_HIGH.z) - cameraPosition) / d, lo = min(a, b), hi = max(a, b);
+    float from = max(max(lo.x, lo.y), max(lo.z, 0.)), to = min(min(hi.x, hi.y), min(hi.z, far));
+    return to > from ? vec2(from, to) : vec2(0.);
+  }
+  // water swallows red first, and blue last
+  const vec3 SWALLOW = vec3(.150, .066, .042);
+  vec3 dimmed(float metres) {
+    return exp(-metres * SWALLOW * (1. + .8 * uStirred));
+  }
+  // light focused by the waves. The light falls in at an angle, and further down it gets softer
+  float caustic(vec3 w, float deep) {
+    vec2 p = w.xz + vec2(.38, .26) * w.y;
+    float soft = clamp(abs(deep - 1.6) * .45, 0., 3.2);
+    float a = textureLod(tCaustic, p / 4.6, soft).r, b = textureLod(tCaustic, mat2(.788, .616, -.616, .788) * p / 6.7 + vec2(.31, .74), soft + .3).r;
+    return a * b;
+  }
+  // how much daylight reaches a point under water, from the roof and through the waves
+  vec3 fromAbove(float deep) {
+    return (uSky * .042 + uInks[4] * .42 + vec3(.009, .024, .028)) * exp(-max(deep, 0.) * vec3(.34, .14, .10));
+  }
+  // the lamps in the walls. n may be zero for things that catch light from anywhere
+  vec3 poolLight(vec3 w, vec3 n) {
+    if (uPool < .002) return vec3(0.);
+    vec3 sum = vec3(0.);
+    ${POOL_LAMPS.map(
+      ([x, y, z, a, b]) => `{
+      vec3 d = vec3(${v(x + a * 0.25)}, ${v(y)}, ${v(z + b * 0.25)}) - w;
+      float q = dot(d, d), far = sqrt(q), face = dot(n, n) < .1 ? .55 : .18 + .82 * max(dot(n, d) / far, 0.);
+      sum += dimmed(far) * face * (.35 + .65 * smoothstep(-.1, .7, dot(-d, vec3(${v(a)}, 0., ${v(b)})) / far)) / (q + .5);
+    }`,
+    ).join('\n    ')}
+    return sum * vec3(.62, .92, 1.) * uPool * 3.6;
+  }
+  // the colour the water itself adds along a ray, and the halos of its lamps
+  vec3 waterGlow(vec3 d, vec2 way) {
+    float metres = way.y - way.x, y0 = cameraPosition.y + d.y * way.x, y1 = cameraPosition.y + d.y * way.y;
+    vec3 gain = 1. - exp(-metres * vec3(.10, .115, .13)),
+      c = (fromAbove((uWater - y0) * 2.) + fromAbove((uWater - y1) * 2.)) * vec3(.018, .078, .070) * gain;
+    if (uPool > .002) {
+      ${POOL_LAMPS.map(
+        ([x, y, z, a, b]) => `{
+        vec3 e = vec3(${v(x + a * 0.12)}, ${v(y)}, ${v(z + b * 0.12)}) - cameraPosition;
+        float t = dot(e, d), h = sqrt(max(dot(e, e) - t * t, 0.) + .012);
+        c += (atan((way.y - t) / h) - atan((way.x - t) / h)) / h * dimmed(max(t - way.x, 0.) * 1.3) * uPool * vec3(.0060, .0125, .0150);
+      }`,
+      ).join('\n      ')}
+    }
+    return c * (1. + .6 * uStirred);
+  }
+  // how much of a light gets through the water to the eye
+  vec3 veil(vec3 w) {
+    vec2 way = dive(w);
+    return dimmed(way.y - way.x);
+  }
+  // a colour seen through the water. Leaves it alone when there is none in between
+  vec3 throughWater(vec3 c, vec3 w) {
+    vec2 way = dive(w);
+    if (way.y <= way.x) return c;
+    return c * dimmed(way.y - way.x) + waterGlow(normalize(w - cameraPosition), way);
   }
 `;
 /* the shadow of the robot, for fragment shaders. The skylight is wide, so it is soft */

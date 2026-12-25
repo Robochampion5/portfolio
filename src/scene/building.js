@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { touch } from '../device.js';
 import { roomAt, rooms } from '../rooms.js';
-import { ARM_SHADE, GLSL, NOZZLES, PITCH, ROUND, uniforms, vec3 } from './shared.js';
+import { ARM_SHADE, GLSL, NOZZLES, PITCH, ROUND, TANK, uniforms, vec3 } from './shared.js';
 
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
 const attr = (g, name, a, size) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, size));
@@ -120,10 +120,17 @@ const FRAGMENT =
     float f = abs(fract(x - .5) - .5), d = fwidth(x);
     return smoothstep(s + d, s, f) * clamp(s * 3. / d, 0., 1.);
   }
-  // bright threads of light under moving water
-  float caustic(vec2 p, float t) {
-    float a = texture2D(tC, p * .11 + vec2(t * .013, t * .009)).r, b = texture2D(tC, p * .13 + vec2(-t * .011, t * .012) + .4).r;
-    return pow(1. - clamp(abs(a - b) * 7., 0., 1.), 5.);
+  // the shafts of light that the waves send down through the water
+  float shafts(vec3 d, vec2 way) {
+    float sum = 0., metres = min(way.y - way.x, 12.),
+      start = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + uT * 37.);
+    for (int i = 0; i < 8; i++) {
+      float t = way.x + metres * (float(i) + start) / 8.;
+      vec3 p = cameraPosition + d * t;
+      float net = textureLod(tCaustic, (p.xz + vec2(.38, .26) * p.y) / 7.7, 3.2).r;
+      sum += max(net - .72, 0.) * exp(-(uWater - p.y) * .20 - t * .07);
+    }
+    return sum * metres / 8.;
   }
   void main() {
     vec3 a = abs(vN), base = vA;
@@ -177,19 +184,23 @@ const FRAGMENT =
     #endif
 
     vec3 eye = normalize(cameraPosition - vW);
-    float well = inWell(vW), under = well * step(vW.y, uWater);
-    if (well > .5) { // wet above the line, dim and blue below it
-      float above = vW.y - uWater, wetness = smoothstep(.34, .02, above) * step(0., above);
-      tone *= 1. - .55 * wetness;
-      E += (uSky * .10 + ink * .9 + vec3(.05, .07, .10)) * caustic(vW.xz + vW.y * .7, uT * 9.) * smoothstep(1.4, .1, above) * step(-2.6, above)
-        * smoothstep(-1.95, -1.5, uWater) * (.55 + .45 * step(0., -above)) * .9;
+    float tank = inTank(vW), deep = uWater - vW.y, under = tank * step(0., deep), damp = 0.;
+    if (tank > .5) {
+      if (under > .5) {
+        // the lamps and the daylight lose their red first
+        E *= mix(vec3(1.), exp(-deep * vec3(.34, .10, .06)), .8);
+        float net = caustic(vW, deep);
+        E += fromAbove(deep) * (.30 + net) * (.26 + .74 * max(vN.y, 0.)) * 1.25 + poolLight(vW, vN) * (.70 + .30 * min(net, 3.));
+        tone = mix(tone, .62, .15);
+      } else {
+        // wet for a while after the water has gone, and light from the waves on the walls and the ceiling
+        damp = smoothstep(.10, -.12, vW.y - uDamp + (c - .6) * .9);
+        tone *= 1. - .45 * damp;
+        vec3 on_ = a.y > .5 ? vW : vec3((vW.x + vW.z) * 1.1, 0., vW.y * .9);
+        E += (uSky * .010 + ink * .22 + vec3(.002, .004, .006)) * min(caustic(on_ * .62, 6.8), 2.4) * exp(deep * .42) * (.30 + .30 * uStirred);
+      }
     }
     vec3 col = base * tone * E;
-    if (under > .5) {
-      float deep = uWater - vW.y, way = deep * (1. + 1. / max(eye.y, .22));
-      col *= exp(-way * vec3(1.05, .46, .26));
-      col += (ink * .055 + vec3(.0006, .0016, .0032)) * (1. - exp(-way * .55));
-    }
     // each pixel of the room flashes as it appears
     if (early > .5 && uWave > 0.) {
       vec3 g = abs(fract(vW * 4.5 + .013) - .5);
@@ -208,8 +219,13 @@ const FRAGMENT =
     float tray = T.w < 1.5 ? step(max(abs(q.x), abs(q.y)), 2.8) : step(length(q), 3.43), pool = step(6.5, vM), ink_ = max(tray, pool);
     vec2 f = vW.xz;
     float pud = smoothstep(.49, .64, texture2D(tC, f * .031 + .11).r * .72 + texture2D(tC, f * .12).r * .28);
-    float wet = max(pud, ink_), up = max(eye.y, 0.), fr = mix(.035, 1., pow(clamp(1. - up, 0., 1.), 4.5));
+    // what got out of the flooded room, and runs over the floor in front of its two doors
+    vec2 west = vec2(${(TANK.x0 - 0.6).toFixed(2)} - vW.x, max(abs(vW.z + 16.8) - 3.1, 0.)), south = vec2(vW.z - ${(TANK.z1 + 0.6).toFixed(2)}, max(abs(vW.x - 28.1) - 2., 0.));
+    float rough = texture2D(tC, f * .16).r - .6, run = max(uSpill.y * smoothstep(.12, -.10, length(max(west, 0.)) / max(uSpill.x, .01) - 1. + rough * 1.6) * step(-.5, west.x),
+      uSpill.w * smoothstep(.12, -.10, length(max(south, 0.)) / max(uSpill.z, .01) - 1. + rough * 1.6) * step(-.5, south.x)) * step(.02, uSpill.y + uSpill.w);
+    float wet = max(max(pud, ink_), max(damp, run)) * (1. - under), up = max(eye.y, 0.), fr = mix(.035, 1., pow(clamp(1. - up, 0., 1.), 4.5));
     vec2 bend = (vec2(texture2D(tC, f * .5).r, texture2D(tC, f * .5 + .5).r) - .6) * mix(.045, .006, wet);
+    if (run > .01) bend += (texture2D(tWaves, f * .31 + vec2(0., uT * .02)).xy + texture2D(tWaves, f.yx * .47).xy) * .010 * run;
     float ring = 0.;
     // ripples where pixels land in the ink
     if (ink_ > .5 && fogAmt(vW) < .6) {
@@ -238,7 +254,7 @@ const FRAGMENT =
       R += textureLod(tR, uv + bend + vec2(k * .35 * wide * (mod(float(i), 2.) * 2. - 1.), k * wide), lod).rgb / 6.;
     }
     col *= mix(1., ink_ > .5 ? .10 : .42, wet);
-    col += R * clamp(fr * mix(1.1, ink_ > .5 ? 3.4 : 2.6, wet) + ink_ * .16, 0., .92) * mix(.55, 1., on) * right + ink * max(ring, 0.) * .16;
+    col += R * clamp(fr * mix(1.1, ink_ > .5 ? 3.4 : 2.6, wet) + ink_ * .16, 0., .92) * mix(.55, 1., on) * right * (1. - under) + ink * max(ring, 0.) * .16;
     // the dark before the room: a floor of halftone dots, with slow rings running out from the ink
     if (uVoid > .002) {
       float far = length(f), px = (fwidth(f.x) + fwidth(f.y)) / .22,
@@ -252,7 +268,15 @@ const FRAGMENT =
       col += vec3(.50, .62, .86) * dots * (light * .20 + shock * .95) * uVoid * (1. - on) * (1. - tray) * step(-.01, vW.y);
     }
     #endif
-    gl_FragColor = vec4(mix(col, fogCol(vW) * on, fogAmt(vW)), 1.);
+    vec2 way = dive(vW);
+    float air = 1.;
+    if (way.y > way.x) {
+      float far = distance(vW, cameraPosition), metres = way.y - way.x;
+      col = col * dimmed(metres) + waterGlow(-eye, way);
+      if (uDive > .5) col += (uSky * .10 + uInks[4] * .9 + vec3(.02, .03, .035)) * vec3(.45, .85, 1.) * shafts(-eye, way) * .028;
+      air = 1. - clamp(metres / far * 1.2, 0., 1.);
+    }
+    gl_FragColor = vec4(mix(col, fogCol(vW) * on, fogAmt(vW) * air), 1.);
   }
 `;
 
@@ -318,8 +342,13 @@ export function buildBuilding(scene, renderer, { floor, sky, lamps, glow, concre
     grounds,
     scale,
     resize: (w, h) => mirror.setSize(Math.ceil(w * scale), Math.ceil(h * scale)),
-    /* level: height of the surface. hide: things that must not show in it. before, after: hooks around the drawing */
-    reflect(camera, level, hide, before, after) {
+    /*
+      level          height of the surface
+      hide           things that must not show in it
+      before, after  hooks around the drawing
+      below          true to see the underside of a water surface, from under water
+    */
+    reflect(camera, level, hide, before, after, below = false) {
       mcam.position.copy(camera.position).setY(2 * level - camera.position.y);
       camera.getWorldDirection(at);
       at.setY(-at.y).add(mcam.position);
@@ -334,7 +363,8 @@ export function buildBuilding(scene, renderer, { floor, sky, lamps, glow, concre
         .multiply(mcam.matrixWorldInverse);
 
       /* cut off everything below the surface, by tilting the near plane of the camera onto it (Lengyel) */
-      plane.set(at.set(0, 1, 0), -level + 0.01).applyMatrix4(mcam.matrixWorldInverse);
+      const up = below ? -1 : 1;
+      plane.set(at.set(0, up, 0), -level * up + 0.01).applyMatrix4(mcam.matrixWorldInverse);
       clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
       const e = mcam.projectionMatrix.elements;
       corner.set(
@@ -355,10 +385,12 @@ export function buildBuilding(scene, renderer, { floor, sky, lamps, glow, concre
         o.visible = false;
       });
       before?.();
+      own.tR.value = null; // nothing may look into the mirror while it is being drawn
       renderer.setRenderTarget(mirror);
       renderer.clear();
       renderer.render(scene, mcam);
       renderer.setRenderTarget(null);
+      own.tR.value = mirror.texture;
       after?.();
       hide.forEach((o, i) => {
         o.visible = seen[i];
@@ -420,7 +452,7 @@ function buildLamps(scene, floor) {
         void main() {
           vec3 c = k < .5 ? uLamp * 1.12 * blackout(w) : k < 1.5 ? uSky * .030
             : uSky * .074 * (.30 + .70 * smoothstep(0., 7., w.y)) * smoothstep(.02, .035, abs(fract(w.y / 1.3) - .5));
-          gl_FragColor = vec4(mix(c * lit(w) * uLight, fogCol(w), fogAmt(w) * .6), 1.);
+          gl_FragColor = vec4(throughWater(mix(c * lit(w) * uLight, fogCol(w), fogAmt(w) * .6), w), 1.);
         }
       `,
     }),
@@ -602,7 +634,7 @@ function buildEdges(scene, floor) {
         float dark = uDark * inRound(w);
         k *= 1. - .45 * dark;
         vec3 ink = inkAt(w.xz);
-        gl_FragColor = vec4(mix(vec3(.58, .76, 1.), ink * 5., .20 + .45 * hero) * k * (1. - fogAmt(w)), 1.);
+        gl_FragColor = vec4(mix(vec3(.58, .76, 1.), ink * 5., .20 + .45 * hero) * k * (1. - fogAmt(w)) * veil(w), 1.);
       }
     `,
   });

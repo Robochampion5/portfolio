@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createCamera } from './camera.js';
 import { still, touch } from './device.js';
 import { createDirector, placeOf } from './director.js';
+import { createFlood, GATES, onRide } from './flood.js';
 import { gate } from './opening/gate.js';
 import { createOpening } from './opening/opening.js';
 import { createQuality } from './quality.js';
@@ -12,12 +13,13 @@ import { buildAir } from './scene/air.js';
 import { buildBuilding, dustSize } from './scene/building.js';
 import { buildCity, total } from './scene/city.js';
 import { buildFluid, HALF } from './scene/fluid.js';
+import { buildGates } from './scene/gates.js';
 import { floorMarks, wallWords } from './scene/marks.js';
 import { buildParticles } from './scene/particles.js';
 import { buildPost } from './scene/post.js';
 import { buildPosters } from './scene/posters.js';
 import { buildRobot } from './scene/robot.js';
-import { airPlane, clamp, ease, lerp, smooth, uniforms, vec3, WELL } from './scene/shared.js';
+import { airPlane, clamp, ease, lerp, smooth, TANK, uniforms, vec3, WELL } from './scene/shared.js';
 import { build, pacing, ready } from './scene/shapes.js';
 import { skyLight } from './scene/sky.js';
 import { buildTorch } from './scene/torch.js';
@@ -120,9 +122,11 @@ const { floor, robot } = baked;
 const building = buildBuilding(scene, renderer, { ...baked, paint: wallWords(), marks: floorMarks() });
 const box = buildAir(scene, floor, baked.concrete, dustSize);
 const particles = buildParticles(scene, renderer);
+const inTheAir = [...box.air, particles.rain]; // drawn before or after the water of the stepwell, see scene/water.js
 const torch = buildTorch(renderer);
 torch.casters.add(particles.shade);
 const water = buildWater(scene, renderer, building, floor);
+const gates = buildGates(scene);
 const city = buildCity(scene, torch);
 document.querySelector('#year').textContent = `${total} contributions, one tower a day`;
 const posters = buildPosters(scene, renderer);
@@ -131,10 +135,16 @@ const fluid = buildFluid(renderer);
 gate.load(0.94);
 
 const ride = createRide(floor.loop, rooms);
+/* where the ride goes through the two doors of the stepwell */
+const DOORS = [
+  ride.crossing(FLOOD - 1, (x) => x > GATES[0].x) - FLOOD,
+  ride.crossing(FLOOD, (x, z) => z > GATES[1].z) - FLOOD,
+];
 const walk = createWalk(floor.boxes);
 const rig = createCamera(ride, walk);
 const { camera } = rig;
-const post = buildPost(renderer, scene, camera);
+const waterPass = water.pass(camera);
+const post = buildPost(renderer, scene, camera, waterPass);
 particles.start(looks[0], placeOf(rooms[0]));
 
 /* ---------- state ---------- */
@@ -151,8 +161,6 @@ const wheel = createWheel(
 
 let time = 0; // seconds; stands still with reduced motion
 let dark = 0; // the round room: 0 lit, 1 dark
-let flood = 0; // the stepwell: 0 dry, 1 full
-let floodTime = 0; // seconds the water has been running
 let level = 0; // height of the surface that reflects
 let cut = -1; // seconds into a jump to a far room. -1 when there is none
 let odd = false; // every other frame
@@ -180,6 +188,7 @@ addEventListener('resize', resize);
 resize();
 
 let position = scroll.settled(scroll.position()); // the camera's place on the ride
+const flood = createFlood();
 
 /* ---------- words ---------- */
 
@@ -425,28 +434,44 @@ function updateLight(dt) {
       .addScaledVector(airPlane.uUp.value, -0.5 * arm);
     torch.step(from, ray.ray.at(11, aside), on, dt);
   }
-
-  /* the stepwell fills while you are there: by itself, and faster if you scroll */
-  const there = inside(FLOOD, 0.22, 0.45);
-  if (there) floodTime += dt;
-  else if (!inside(FLOOD, 0.8, 0.8)) floodTime = Math.max(0, floodTime - dt * 6);
-  const part = scroll.position() - FLOOD;
-  const scrolled = walk.me.on ? 0 : clamp(part / 0.52);
-  const target = there ? Math.max(smooth(0, 19, floodTime), scrolled) : floodTime > 0 ? flood : 0;
-  flood += clamp(target - flood, -dt * 0.5, dt * 0.2);
-  uniforms.uWater.value = lerp(WELL.floor - 0.12, -0.24, flood);
 }
 
-const extra = { up: 0, look: 0 };
+/* the stepwell floods while you are there, by itself, and faster if you scroll. The water is gone before a door opens */
+function updateWater(dt) {
+  const { x, y, z } = camera.position;
+  const wet = x > TANK.x0 && x < TANK.x1 && z > TANK.z0 && z < TANK.z1;
+  const rules = walk.me.on
+    ? { inside: wet, walking: walk.me.going }
+    : onRide(position - FLOOD, scroll.position() - FLOOD, DOORS);
+  if (still) rules.inside = false;
+  flood.step(dt, { ...rules, eye: camera.position });
+  walk.gate = flood.open;
+
+  uniforms.uWater.value = flood.level;
+  uniforms.uStirred.value = flood.rising;
+  /* the lamps under water flicker on */
+  const lamps = smooth(-0.7, 0.5, flood.level);
+  uniforms.uPool.value = lamps * (lamps < 0.6 ? 0.75 + 0.25 * Math.sin(time * 47) : 1);
+  uniforms.uDamp.value = Math.max(flood.level, uniforms.uDamp.value - dt * 0.16);
+  flood.spill.forEach(({ far, wet: k }, i) => {
+    uniforms.uSpill.value.setComponent(i * 2, far);
+    uniforms.uSpill.value.setComponent(i * 2 + 1, k);
+  });
+  const under = wet && y < flood.level;
+  if (uniforms.uDive.value && !under) post.lens.value = 1;
+  else post.lens.value = under ? 0 : Math.max(0, post.lens.value - dt / 3.2);
+  uniforms.uDive.value = under ? 1 : 0;
+}
+
+let swim = 0; // how far the camera has swum out into the flooded stepwell
 function moveCamera(dt) {
   const follow = Math.min(1, dt * 2.6);
   pointer.slowX += (pointer.x - pointer.slowX) * follow;
   pointer.slowY += (pointer.y - pointer.slowY) * follow;
 
-  /* go down to the water as it rises */
-  const atWater = smooth(0.35, 0, Math.abs(position - FLOOD)) * flood;
-  extra.up = -0.95 * atWater;
-  extra.look = 0.16 * atWater;
+  /* swim out as the water rises, and back when it falls */
+  const out = smooth(0.42, 0, Math.abs(position - FLOOD)) * smooth(0.36, 0.98, flood.full);
+  swim = ease(swim, out, 2.6, dt);
 
   const t = Math.max(opening.time, 0);
   const away = 1 - smooth(0.2, 3.6, t); // 1 during the opening, 0 once inside
@@ -459,7 +484,7 @@ function moveCamera(dt) {
     pointer,
     time,
     view,
-    extra,
+    swim,
     words: side,
     narrowWords: (0.08 + 0.05 * side) * (1 - away) * (walk.me.on ? 0 : 1),
     away,
@@ -508,17 +533,21 @@ function updateRain() {
   const here = roomAt(camera.position.x, camera.position.z);
   const quiet = ['start', 'about', 'line'].includes(rooms[here].id);
   uRainAt.value.set(...rooms[here].stage);
-  uRain.value = quiet || still ? 0 : (here === FLOOD ? 0.9 + 1.6 * flood : 1) * uniforms.uHead.value;
+  uRain.value = quiet || still ? 0 : (here === FLOOD ? 1.2 + 1.3 * flood.rising : 1) * uniforms.uHead.value;
   uRainWide.value = here === FLOOD ? 3.2 : 1;
   particles.rain.visible = uRain.value > 0;
 }
 
 /* the lift for the sculpture that floats, and room for whoever walks through the beads */
 function placeBeads() {
-  const { uStageB, uStageA, uBoxA, uBoxB, uWalker } = particles.sim;
-  const height = Math.max(WELL.floor, uniforms.uWater.value - 1.02);
+  const { uStageB, uStageA, uBoxA, uBoxB, uWalker, uFlood } = particles.sim;
+  const height = Math.max(
+    WELL.floor,
+    uniforms.uWater.value - lerp(1.02, 1.45, smooth(-0.9, 0.9, uniforms.uWater.value)),
+  );
   if (director.shown === FLOOD) uStageB.value.y = uBoxB.value.y = height;
   else if (Math.abs(uStageA.value.x - rooms[FLOOD].stage[0]) < 0.1) uStageA.value.y = uBoxA.value.y = height;
+  uFlood.value = smooth(-0.9, 0.9, uniforms.uWater.value);
   uWalker.value.set(camera.position.x, camera.position.y - 0.15, camera.position.z, walk.me.on ? 1 : 0);
 }
 
@@ -531,6 +560,7 @@ function update(dt) {
   director.step(dt, time);
   moveCamera(dt);
   updateLight(dt);
+  updateWater(dt);
   pressBox(dt);
   updateRain();
   placeBeads();
@@ -554,7 +584,7 @@ function update(dt) {
     pointerAge: (performance.now() - pointer.seen) / 1000,
     visitor: walk.me.on ? camera.position : null,
     visible: Math.min(position, ROUND - position) < 0.95 || camera.position.length() < 19,
-    hide: [particles.points, particles.rain, box.glass, ...water.meshes],
+    hide: [particles.points, particles.rain, box.glass, ...water.meshes, ...water.spouts.parts],
   });
   map.step({
     camera,
@@ -565,6 +595,18 @@ function update(dt) {
   if (cut >= 0) shutter.style.opacity = cut < 0.24 ? smooth(0, 0.2, cut) : 1 - smooth(0.3, 0.75, cut);
   else if (shutter.style.opacity !== '0') shutter.style.opacity = 0;
 }
+
+/* whether a box is in the picture */
+const tank = new THREE.Box3(
+  vec3(TANK.x0 - 0.7, WELL.floor, TANK.z0),
+  vec3(TANK.x1, TANK.full + 1, TANK.z1 + 0.7),
+);
+const frustum = new THREE.Frustum();
+const lens = new THREE.Matrix4();
+const inView = (space) =>
+  frustum
+    .setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    .intersectsBox(space);
 
 /* on fast screens the air and the reflection take turns, so each frame does less */
 const takesTurns = () => quality.rate > 90;
@@ -578,26 +620,32 @@ function simulate(dt) {
   }
   particles.sim.tFlow.value = fluid.field;
   particles.step(clamp(dt, 0.001, 0.033));
+  const visible = (Math.abs(position - FLOOD) < 1.2 && inView(tank)) || warm < WARM_UP;
+  const { x, z } = camera.position;
+  const here = roomAt(x, z) === FLOOD;
   water.step(dt, {
     time,
     ray,
     flood,
-    open: floodTime > 0.4,
+    open: here && flood.waited > 0.4 && !flood.leaving,
     walker: walk.me.on ? walk.me : null,
-    visible: Math.abs(position - FLOOD) < 1.2,
+    visible,
+    over: here ? inTheAir : [],
   });
+  waterPass.enabled = water.visible;
+  gates.step(flood.open, visible);
 }
 
 /* which surface mirrors: the floor, the pool under the bridge, or the water in the well */
 function mirrorLevel(dt) {
   const { x, z } = camera.position;
   const room = roomAt(x, z);
-  const want =
-    room === FLOOD ? (uniforms.uWater.value > -1.9 ? uniforms.uWater.value : 0) : room === NYAYA ? -0.3 : 0;
-  level = Math.abs(want - level) > 0.6 ? want : ease(level, want, 4, dt);
+  const want = room === FLOOD ? uniforms.uWater.value : room === NYAYA ? -0.3 : 0;
+  level = room === FLOOD || Math.abs(want - level) > 0.6 ? want : ease(level, want, 4, dt);
   return level;
 }
 const hidden = [...building.grounds, ...water.meshes, box.glass];
+const hiddenBelow = [...water.meshes, ...water.spouts.parts, box.glass, particles.rain];
 const half = {
   before() {
     particles.half(true);
@@ -608,7 +656,10 @@ const half = {
 };
 
 function draw(dt) {
-  if (!takesTurns() || !odd) building.reflect(camera, mirrorLevel(dt), hidden, half.before, half.after);
+  if (!takesTurns() || !odd) {
+    const under = uniforms.uDive.value > 0.5;
+    building.reflect(camera, mirrorLevel(dt), under ? hiddenBelow : hidden, half.before, half.after, under);
+  }
   post.composer.render(dt);
 }
 
@@ -665,6 +716,7 @@ startClock();
 buildTheRest();
 if (import.meta.env.DEV && location.hash === '#by-hand') {
   /* for pictures and tests: the frames are asked for one by one */
+  warm = WARM_UP;
   Object.assign(window, {
     THREE,
     scene,
@@ -693,6 +745,8 @@ if (import.meta.env.DEV && location.hash === '#by-hand') {
     pointer,
     view,
     resize,
+    flood,
+    waterPass,
     built: ready,
     ready: true,
   });

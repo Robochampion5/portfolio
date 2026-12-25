@@ -142,6 +142,12 @@ export function createRide(loop, rooms) {
       out.fov = lerp(a[5], b[5], k);
       return out;
     },
+    /* the position on a leg from which on something is true of the spot on the floor */
+    crossing(leg, test) {
+      const { table } = legs[leg];
+      const k = table.findIndex(([x, , z]) => test(x, z)) / STEPS;
+      return leg + 0.5 - Math.sin(Math.asin(clamp(1 - 2 * k, -1, 1)) / 3);
+    },
     /* the position on the ride that is nearest to a spot on the floor */
     nearest(x, z) {
       let best = Infinity;

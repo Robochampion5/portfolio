@@ -69,6 +69,7 @@ function buildMist(scene, concrete) {
   );
   mist.frustumCulled = false;
   scene.add(mist);
+  return mist;
 }
 
 /* two crossed sheets of light behind every window, and under every skylight */
@@ -144,13 +145,14 @@ function buildBeams(scene, floor, concrete) {
           float far = length(eye), side = smoothstep(.03, .5, abs(dot(n, eye / far))), edge = smoothstep(0., .22, s.x) * smoothstep(1., .78, s.x);
           float smoke = texture2D(tC, vec2(w.x + w.z, w.y) * .10 + vec2(uT * .006, uT * .004)).r;
           float k = side * edge * sq(1. - s.y) * smoothstep(0., .05, s.y) * s.z * smoothstep(1.2, 4., far) * (.35 + 1.3 * smoke) * lit(w) * blackout(w);
-          gl_FragColor = vec4(uSky * .0125 * k * uLight * (1. - fogAmt(w)), 1.);
+          gl_FragColor = vec4(uSky * .0125 * k * uLight * (1. - fogAmt(w)) * veil(w), 1.);
         }
       `,
     }),
   );
   beams.frustumCulled = false;
   scene.add(beams);
+  return beams;
 }
 
 /* dust: one small cloud that you never leave, because it wraps around you */
@@ -181,9 +183,12 @@ function buildDust(scene, size) {
           vec4 v = viewMatrix * vec4(p, 1.);
           float far = -v.z, edge = smoothstep(10., 6., length(p.xz - cameraPosition.xz)) * smoothstep(.6, 1.6, far);
           vec3 light = uSky * .10 * blackout(p) + inkAt(p.xz) * 1.1 + uLamp * .03 * blackout(p) + torchOn(p, vec3(0.)) * .55 + swarmOn(p, vec3(0.));
-          c = light * edge * lit(p) * (.4 + .6 * sin(uT * .7 + f.x * 3.));
+          // under water it is whatever floats there
+          float wet = inTank(p) * step(p.y, uWater);
+          light += wet * (fromAbove(uWater - p.y) * (.4 + caustic(p, 1.6)) * 1.5 + poolLight(p, vec3(0.)) * .7);
+          c = light * edge * lit(p) * (.4 + .6 * sin(uT * .7 + f.x * 3.)) * veil(p);
           gl_Position = projectionMatrix * v;
-          gl_PointSize = clamp(uSz * .006 * (.6 + position.x) / far, 1., 4.);
+          gl_PointSize = clamp(uSz * (.006 + .005 * wet) * (.6 + position.x) / far, 1., 5.);
         }
       `,
       fragmentShader: /* glsl */ `
@@ -196,6 +201,7 @@ function buildDust(scene, size) {
   );
   dust.frustumCulled = false;
   scene.add(dust);
+  return dust;
 }
 
 /* the invisible box lights up where beads are pressed against it */
@@ -234,8 +240,6 @@ function buildGlass(scene) {
 }
 
 export function buildAir(scene, floor, concrete, size) {
-  buildMist(scene, concrete);
-  buildBeams(scene, floor, concrete);
-  buildDust(scene, size);
-  return buildGlass(scene);
+  const air = [buildMist(scene, concrete), buildBeams(scene, floor, concrete), buildDust(scene, size)];
+  return { air, ...buildGlass(scene) };
 }

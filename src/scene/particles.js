@@ -15,6 +15,7 @@ const SIZE = `vec2(${(HALF[0] * 2).toFixed(2)}, ${(HALF[1] * 2).toFixed(2)})`;
 const MOTION = /* glsl */ `
   uniform vec3 uNozzle, uNozzleTo, uRoute[${STOPS}];
   uniform vec2 uAcross;
+  uniform float uFlood;
   const float TAU = 6.2831853;
   mat2 rot(float a) {
     float c = cos(a), s = sin(a);
@@ -161,8 +162,18 @@ const MOTION = /* glsl */ `
         p.y += w;
         n = normalize(vec3(-cos(s1) * .1155 - cos(s2) * .045, .30, -cos(s2) * .126));
       } else {
-        p.y += sin(t * .9) * .03;
-        p.xy = rot(sin(t * .7) * .018) * p.xy;
+        // it rides the waves
+        p.y += sin(t * .9) * (.03 + .05 * uFlood);
+        p.xy = rot(sin(t * .7) * (.018 + .035 * uFlood)) * (p.xy - vec2(0., 1.6)) + vec2(0., 1.6);
+        p.zy = rot(sin(t * .53 + 1.) * .045 * uFlood) * (p.zy - vec2(0., 1.6)) + vec2(0., 1.6);
+      }
+      // once there is real water, the beads that stood for it become a ring of eddies round the car
+      if (k > .5 && uFlood > .001) {
+        float h = fract(sin(dot(q.xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453), g = fract(h * 91.7),
+          a = h * TAU + t * (.34 + .10 * g), b = g * TAU * 5. + t * (1.1 + .9 * h) + a * 3., r = .20 + .56 * sqrt(fract(h * 37.3));
+        vec3 eddy = vec3((2.24 + r * cos(b)) * cos(a), .62 + r * sin(b) * .95, (2.24 + r * cos(b)) * sin(a));
+        p = mix(p, eddy, uFlood);
+        n = mix(n, normalize(n) * (.45 + .5 * g), uFlood);
       }
     }
     else if (stop < 4.5) {
@@ -266,6 +277,7 @@ export function buildParticles(scene, renderer) {
     uDropV: { value: 0 }, // its speed
     uWalker: { value: new THREE.Vector4(0, 0, 0, 0) }, // someone walking through the beads, and how much they give way
     uJump: { value: 0 }, // 1 to start at the beginning of the route instead of on the old stage
+    uFlood: { value: 0 }, // 1 when the car floats in deep water
     /* the robot */
     uNozzle: { value: vec3(0, 6, 0) },
     uNozzleTo: { value: vec3(0, -1, 0) },
@@ -393,7 +405,7 @@ export function buildParticles(scene, renderer) {
           // the invisible box: beads stop at the glass and slide along it. Those still on their way in may pass
           off = p - box.xyz;
           off.xz = rot(-box.w) * off.xz;
-          vec3 inside = clamp(off, vec3(-3., .06, -3.), vec3(3., 6.25, 3.)), wall = step(1e-5, abs(off - inside));
+          vec3 inside = clamp(off, vec3(-3., .06 - uFlood * 1.4, -3.), vec3(3., 6.25, 3.)), wall = step(1e-5, abs(off - inside));
           if (flying < .5 && distance(off, inside) < .25 && waiting < .5) {
             off = inside;
             off.xz = rot(box.w) * off.xz;
@@ -522,10 +534,12 @@ export function buildParticles(scene, renderer) {
         gl_Position = projectionMatrix * mv;
         float r = .0165 * (.74 + .52 * R.y) * mix(uBeadA, uBeadB, N.w)
           * mix(.62, 1., max(formed, wait * .7)) * mix(1., .70, step(.93, R.z) * step(.7, grow)) * grow;
-        // under water
-        float deep = (uWater - p.y) * inWell(p);
-        if (deep > 0.) vC = vC * exp(-deep * vec3(2.1, .9, .5)) + inkAt(p.xz) * .05 * (1. - exp(-deep * 2.));
-        vC = mix(vC, fogCol(p), fogAmt(p) * .7);
+        float deep = (uWater - p.y) * inTank(p);
+        if (deep > 0.) vC = vC * exp(-deep * vec3(.34, .10, .06))
+          + base * (fromAbove(deep) * (.30 + caustic(p, deep)) * (.30 + .70 * max(n.y, 0.)) * 1.3 + poolLight(p, n) * .8);
+        vec2 way = dive(p);
+        if (way.y > way.x) vC = throughWater(vC, p);
+        else vC = mix(vC, fogCol(p), fogAmt(p) * .7);
         if (wait > .5 && P.w < .004) gl_Position = vec4(0., 0., 9., 1.);
         gl_PointSize = clamp(uSz * r / -mv.z, 1., 22.);
         vR = smoothstep(2., 4., gl_PointSize);
@@ -597,7 +611,7 @@ export function buildParticles(scene, renderer) {
       void main() {
         float f = fract(drop.z + uT * (.30 + .20 * drop.w));
         // fall from the head down to the stage, or onto the water
-        float low = max(uRainAt.y, uWater * inWell(uRainAt) + uRainAt.y * (1. - inWell(uRainAt))), fall = 6.5 - low;
+        float low = max(uRainAt.y, mix(uRainAt.y, uWater, inTank(uRainAt))), fall = 6.5 - low;
         vec3 p = vec3(uRainAt.x + drop.x * uRainWide, max(6.5 - fall * f * f + end * (.03 + .17 * f * uRainWide), low + .04), uRainAt.z + drop.y * uRainWide),
           rel = p - uRainAt - vec3(0., 3.1, 0.);
         vec2 flow = texture2D(tFlow, vec2(dot(rel, uRt), dot(rel, uUp)) / ${SIZE} + .5).xy * uFluid;
@@ -614,7 +628,7 @@ export function buildParticles(scene, renderer) {
       varying float k;
       varying vec3 vP;
       void main() {
-        gl_FragColor = vec4(mix(vec3(.55, .72, 1.), inkAt(vP.xz) * 5., .35) * k * .55, 1.);
+        gl_FragColor = vec4(mix(vec3(.55, .72, 1.), inkAt(vP.xz) * 5., .35) * k * .55 * veil(vP), 1.);
       }
     `,
     }),

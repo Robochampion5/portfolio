@@ -82,7 +82,7 @@ export const rooms = [
     camera: [15.3, 1.9, -12.7],
     look: [26, 0.4, -18.2],
     fov: 42,
-    stay: 0.6,
+    stay: 0.5,
   },
   {
     id: 'line',

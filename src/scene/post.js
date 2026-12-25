@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { touch } from '../device.js';
 import { uniforms } from './shared.js';
 
-export function buildPost(renderer, scene, cam) {
+export function buildPost(renderer, scene, cam, water) {
   const composer = new EffectComposer(
     renderer,
     new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: touch ? 0 : 4 }),
@@ -20,6 +20,8 @@ export function buildPost(renderer, scene, cam) {
       uniforms: {
         tDiffuse: { value: null },
         uT: uniforms.uT,
+        uDive: uniforms.uDive,
+        uLens: { value: 0 },
         k: { value: 1 },
         uText: { value: new THREE.Vector2() },
       },
@@ -32,7 +34,7 @@ export function buildPost(renderer, scene, cam) {
     `,
       fragmentShader: /* glsl */ `
       uniform sampler2D tDiffuse;
-      uniform float uT, k;
+      uniform float uT, uDive, uLens, k;
       uniform vec2 uText;
       varying vec2 u;
       vec3 aces(vec3 x) {
@@ -41,11 +43,27 @@ export function buildPost(renderer, scene, cam) {
       float grain(vec2 p) {
         return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
       }
+      // drops that run down the lens after a dive
+      vec2 drops(vec2 p) {
+        vec2 off = vec2(0.);
+        for (int i = 0; i < 2; i++) {
+          vec2 q = p * vec2(16., 7.) * (1. + float(i) * .9), id = vec2(floor(q.x), 0.);
+          q.y += uT * (.25 + .9 * grain(id + float(i))) + grain(id + 5.) * 7.;
+          id = floor(q);
+          vec2 f = fract(q) - .5 - (vec2(grain(id), grain(id + 3.)) - .5) * .5;
+          float size = .10 + .22 * grain(id + 7.), near = length(f * vec2(1., .72 + .28 * step(f.y, 0.)));
+          off += f * smoothstep(size, size * .3, near) * step(grain(id + 11.), .55 * uLens);
+        }
+        return off;
+      }
       void main() {
-        vec2 d = u - .5;
+        vec2 d = u - .5, at = u;
         float r = dot(d, d);
-        vec3 c = vec3(texture2D(tDiffuse, u - d * r * .010 * k).r, texture2D(tDiffuse, u).g,
-          texture2D(tDiffuse, u + d * r * .010 * k).b);
+        if (uDive > .5) at += vec2(sin(u.y * 19. + uT * 1.7) + sin(u.y * 41. - uT * 2.3) * .4, cos(u.x * 23. + uT * 1.4)) * .0011;
+        if (uLens > .01) at -= drops(u) * .09;
+        float split = (.010 + .003 * uDive) * k;
+        vec3 c = vec3(texture2D(tDiffuse, at - d * r * split).r, texture2D(tDiffuse, at).g,
+          texture2D(tDiffuse, at + d * r * split).b);
         // keep lamps orange instead of clipping to yellow
         vec3 x = c * 1.5;
         float m = max(max(x.r, x.g), max(x.b, 1e-4));
@@ -64,7 +82,14 @@ export function buildPost(renderer, scene, cam) {
     }),
   );
   composer.addPass(new RenderPass(scene, cam));
+  composer.addPass(water);
   composer.addPass(bloom);
   composer.addPass(grade);
-  return { composer, bloom, grade: grade.uniforms.k, text: grade.uniforms.uText.value };
+  return {
+    composer,
+    bloom,
+    grade: grade.uniforms.k,
+    text: grade.uniforms.uText.value,
+    lens: grade.uniforms.uLens, // drops on it, from 1 to 0
+  };
 }

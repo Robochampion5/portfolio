@@ -1,6 +1,7 @@
-// Walking: W A S D or the arrow keys. Walls stop you, low steps do not, and in deep water you float.
+// Walking: W A S D or the arrow keys. Walls stop you, low steps do not, and in deep water you swim where you look.
 import { still } from './device.js';
-import { clamp, ease, uniforms, WELL } from './scene/shared.js';
+import { GATES } from './flood.js';
+import { clamp, ease, TANK, uniforms } from './scene/shared.js';
 
 const EYE = 1.65; // metres from the floor
 const BODY = 0.42; // radius of the visitor
@@ -8,6 +9,7 @@ const STEP = 0.55; // the highest step you can take
 const PACE = 3.3; // metres per second
 const HURRY = 1.75;
 const TURN = 1.75; // radians per second
+const AFLOAT = 1.35; // metres of water that lift you off your feet
 
 const KEYS = {
   w: 'forward',
@@ -35,6 +37,19 @@ export function createWalk(boxes) {
     reach: Math.hypot(hx, hz),
     solid: solid === 1,
   }));
+  /* the glass doors of the stepwell are walls too, while they are shut */
+  const gates = GATES.map(({ x, z, half, high, out: [ox] }) => ({
+    cx: x,
+    cz: z,
+    hx: ox ? 0.12 : half,
+    hz: ox ? half : 0.12,
+    y0: 0,
+    y1: high,
+    c: 1,
+    s: 0,
+    reach: Math.hypot(half, 0.12),
+    solid: true,
+  }));
   const held = new Set();
   const me = {
     x: 0,
@@ -45,11 +60,15 @@ export function createWalk(boxes) {
     pitch: 0,
     speed: 0,
     spin: 0,
+    rise: 0, // metres per second, while swimming
     eye: EYE,
     stride: 0,
+    bob: 0,
     on: false,
     hurry: false,
+    swims: false,
     lost: 0,
+    going: [0, 0], // metres per second, east and south
   };
 
   /* the ground under a point: the highest top you could step onto from a height */
@@ -60,47 +79,53 @@ export function createWalk(boxes) {
       const [dx, dz] = [x - b.cx, z - b.cz];
       if (Math.abs(dx * b.c - dz * b.s) < b.hx && Math.abs(dx * b.s + dz * b.c) < b.hz) best = b.y1;
     }
-    const inWell = x > WELL.x0 && x < WELL.x1 && z > WELL.z0 && z < WELL.z1;
-    return inWell ? Math.max(best, uniforms.uWater.value - 1.18) : best;
+    return best;
   }
+  const inTank = () => me.x > TANK.x0 && me.x < TANK.x1 && me.z > TANK.z0 && me.z < TANK.z1;
 
-  /* push the body out of everything it touches */
+  /* push the body out of a wall */
+  function leave(b) {
+    if (!b.solid || b.y1 < me.base + STEP || b.y0 > me.base + 1.75) return;
+    const [dx, dz] = [me.x - b.cx, me.z - b.cz];
+    if (Math.abs(dx) > b.reach + BODY || Math.abs(dz) > b.reach + BODY) return;
+    const [u, w] = [dx * b.c - dz * b.s, dx * b.s + dz * b.c];
+    const [nu, nw] = [clamp(u, -b.hx, b.hx), clamp(w, -b.hz, b.hz)];
+    let [ou, ow] = [u - nu, w - nw];
+    let far = Math.hypot(ou, ow);
+    if (far >= BODY) return;
+    let push = BODY - far;
+    if (far < 1e-6) {
+      /* inside the wall: leave by the nearest side */
+      const [eu, ew] = [b.hx - Math.abs(u), b.hz - Math.abs(w)];
+      [ou, ow] = eu < ew ? [Math.sign(u) || 1, 0] : [0, Math.sign(w) || 1];
+      far = 1;
+      push = Math.min(eu, ew) + BODY;
+    }
+    [ou, ow] = [(ou / far) * push, (ow / far) * push];
+    me.x += ou * b.c + ow * b.s;
+    me.z += -ou * b.s + ow * b.c;
+  }
+  /* and out of everything it touches */
   function collide() {
     for (let round = 0; round < 3; round++) {
-      for (const b of all) {
-        if (!b.solid || b.y1 < me.base + STEP || b.y0 > me.base + 1.75) continue;
-        const [dx, dz] = [me.x - b.cx, me.z - b.cz];
-        if (Math.abs(dx) > b.reach + BODY || Math.abs(dz) > b.reach + BODY) continue;
-        const [u, w] = [dx * b.c - dz * b.s, dx * b.s + dz * b.c];
-        const [nu, nw] = [clamp(u, -b.hx, b.hx), clamp(w, -b.hz, b.hz)];
-        let [ou, ow] = [u - nu, w - nw];
-        let far = Math.hypot(ou, ow);
-        if (far >= BODY) continue;
-        let push = BODY - far;
-        if (far < 1e-6) {
-          /* inside the wall: leave by the nearest side */
-          const [eu, ew] = [b.hx - Math.abs(u), b.hz - Math.abs(w)];
-          [ou, ow] = eu < ew ? [Math.sign(u) || 1, 0] : [0, Math.sign(w) || 1];
-          far = 1;
-          push = Math.min(eu, ew) + BODY;
-        }
-        [ou, ow] = [(ou / far) * push, (ow / far) * push];
-        me.x += ou * b.c + ow * b.s;
-        me.z += -ou * b.s + ow * b.c;
-      }
+      all.forEach(leave);
+      if (walk.gate < 0.8) gates.forEach(leave);
     }
   }
 
-  return {
+  const walk = {
     me,
     held,
+    gate: 1, // how far the glass doors are open
     /* start from wherever the camera is */
     start({ eye, yaw, pitch }) {
       me.on = true;
       [me.x, me.z, me.yaw, me.pitch] = [eye.x, eye.z, yaw, pitch];
       me.base = me.feet = ground(me.x, me.z, Math.max(0, eye.y - EYE - 0.4));
+      if (inTank() && uniforms.uWater.value - me.base > AFLOAT)
+        me.base = me.feet = Math.max(me.base, eye.y - EYE);
       me.eye = eye.y - me.feet;
-      me.speed = me.spin = 0;
+      me.speed = me.spin = me.rise = 0;
       collide();
     },
     stop() {
@@ -123,33 +148,56 @@ export function createWalk(boxes) {
     step(dt) {
       const go = (held.has('forward') ? 1 : 0) - (held.has('back') ? 0.7 : 0);
       const turn = (held.has('left') ? 1 : 0) - (held.has('right') ? 1 : 0);
-      me.speed = ease(me.speed, go * PACE * (me.hurry ? HURRY : 1), go ? 7 : 11, dt);
-      me.spin = ease(me.spin, turn * TURN, 10, dt);
+      const water = inTank() ? uniforms.uWater.value : -9;
+      const bottom = ground(me.x, me.z, me.base);
+      me.swims = water - bottom > AFLOAT && water - me.base > AFLOAT - 0.5;
+      /* water slows you down, and lets you glide */
+      const wade = clamp((water - me.base) / AFLOAT);
+      const pace = PACE * (me.hurry ? HURRY : 1) * (1 - 0.42 * wade);
+      me.speed = ease(me.speed, go * pace, (go ? 7 : 11) * (1 - 0.72 * wade), dt);
+      me.spin = ease(me.spin, turn * TURN, 10 - 5 * wade, dt);
       me.yaw += me.spin * dt;
-      /* the head comes level again once you walk on */
+      /* the head comes level again once you walk on. A swimmer keeps looking where they like */
       me.lost += dt;
-      if (me.lost > 0.6 && Math.abs(me.speed) > 0.5) me.pitch = ease(me.pitch, 0.02, 1.4, dt);
+      if (me.lost > 0.6 && Math.abs(me.speed) > 0.5 && !me.swims) me.pitch = ease(me.pitch, 0.02, 1.4, dt);
 
       const [bx, bz] = [me.x, me.z];
+      const along = me.swims ? Math.cos(me.pitch) : 1;
       /* short steps, so that nobody runs through a thin wall */
       const parts = Math.ceil((Math.abs(me.speed) * dt) / 0.2) || 1;
       for (let i = 0; i < parts; i++) {
         const [x, z] = [me.x, me.z];
-        me.x -= (Math.sin(me.yaw) * me.speed * dt) / parts;
-        me.z -= (Math.cos(me.yaw) * me.speed * dt) / parts;
+        me.x -= (Math.sin(me.yaw) * me.speed * along * dt) / parts;
+        me.z -= (Math.cos(me.yaw) * me.speed * along * dt) / parts;
         collide();
         const floor = ground(me.x, me.z, me.base);
+        if (me.swims) me.base = Math.max(me.base, floor);
         /* too deep to step down, or nothing to stand on */
-        if (floor < me.base - 0.8) [me.x, me.z] = [x, z];
-        else me.base = floor;
+        else if (floor < me.base - 0.8 && water < me.base - 0.3) [me.x, me.z] = [x, z];
+        else if (floor >= me.base) me.base = floor;
       }
-      me.base = ground(me.x, me.z, me.base);
+      const floor = ground(me.x, me.z, me.base);
+      if (me.swims) {
+        /* up and down where you look. By itself a body drifts up a little, and hangs there */
+        const drift = me.base - floor < 0.75 ? 0.09 : 0;
+        me.rise = ease(me.rise, me.speed * Math.sin(me.pitch) + drift, 2.2, dt);
+        me.base = clamp(me.base + me.rise * dt, floor, Math.max(floor, water - EYE + 0.24));
+      } else {
+        /* down a step at once, but not faster than you would fall when the water goes */
+        me.rise = 0;
+        me.base = Math.max(floor, me.base - (me.base - floor > 0.8 ? 3.2 * dt : 9));
+      }
       me.feet = ease(me.feet, me.base, me.base > me.feet ? 13 : 9, dt); // the eye follows a little later
       me.eye = ease(me.eye, EYE, 4, dt);
       const gone = Math.hypot(me.x - bx, me.z - bz);
+      me.going = [(me.x - bx) / Math.max(dt, 1e-3), (me.z - bz) / Math.max(dt, 1e-3)];
       me.stride += gone;
-      me.bob = still ? 0 : Math.sin(me.stride * 4.1) * 0.022 * clamp(gone / Math.max(dt, 1e-3) / PACE);
+      const pace_ = clamp(gone / Math.max(dt, 1e-3) / PACE);
+      if (still) me.bob = 0;
+      else if (me.swims) me.bob = ease(me.bob, Math.sin(performance.now() / 900) * 0.05, 3, dt);
+      else me.bob = ease(me.bob, Math.sin(me.stride * 4.1) * 0.022 * pace_, 30, dt);
       return gone;
     },
   };
+  return walk;
 }

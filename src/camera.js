@@ -4,6 +4,8 @@ import { still } from './device.js';
 import { clamp, lerp, smooth, uniforms, vec3 } from './scene/shared.js';
 
 const BLEND = 1.25; // seconds to change between riding and walking
+/* under water on the ride: the camera swims here and looks up at the car */
+const SWIM = { eye: vec3(20.1, 0.75, -14.35), yaw: -0.965, pitch: 0.335, fov: 54 };
 const near = (a, b) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 export function createCamera(ride, walk) {
@@ -31,10 +33,10 @@ export function createCamera(ride, walk) {
     /*
       position  on the ride
       pointer   slowX and slowY, from -1 to 1
-      extra     { up, back, look }: metres and radians that a room adds, such as going down to the water
+      swim      how far the camera has swum out into the flooded stepwell, 0 to 1
       words     how much room to leave beside the sculpture, 0 to 1
     */
-    step(dt, { position, pointer, time, view, extra, words, narrowWords, away }) {
+    step(dt, { position, pointer, time, view, swim, words, narrowWords, away }) {
       since += dt;
       const { width, height } = view;
       const tall = clamp(1.25 / (width / height), 1, 2.6); // above 1 on narrow screens
@@ -48,15 +50,14 @@ export function createCamera(ride, walk) {
         pose.fov = 52;
       } else {
         const at = ride.at(position);
-        pose.eye.copy(at.eye);
-        pose.yaw = at.yaw;
-        pose.pitch = at.pitch + extra.look;
+        pose.eye.copy(at.eye).lerp(SWIM.eye, swim);
+        pose.yaw = lerp(at.yaw, near(at.yaw, SWIM.yaw), swim);
+        pose.pitch = lerp(at.pitch, SWIM.pitch, swim);
         /* a narrow screen needs a wider lens, or the sculpture does not fit */
-        const half = Math.tan((at.fov * Math.PI) / 360);
+        const half = Math.tan((lerp(at.fov, SWIM.fov, swim) * Math.PI) / 360);
         pose.fov = (Math.atan(half * Math.min(1.95, 1 + (tall - 1) * 0.72)) * 360) / Math.PI;
         forward.set(-Math.sin(pose.yaw), 0, -Math.cos(pose.yaw));
         right.set(-forward.z, 0, forward.x);
-        pose.eye.y += extra.up;
         if (!still) {
           const jolt =
             uniforms.uHit.value > 0
