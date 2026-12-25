@@ -23,7 +23,7 @@ site: press <kbd>M</kbd> and the building opens up, with everything in it still 
 | Nyaya Setu   | Two squares held level by a bridge over black water                                            |
 | Munimji      | Eight ribs that fan out like the awning of a shop                                              |
 | Will It Sink | Glass doors close and the room floods over your head, with the car afloat above you            |
-| Drying line  | Five cloth prints. They sway when you pass, and each one leads to its room                     |
+| Drying line  | Five cloth prints that sway and lead to their rooms. On the table lies my resume, to pick up   |
 | ParkNear     | A car park whose columns slipped off the grid                                                  |
 | Open source  | Two branches that leave the main line and are merged again                                     |
 | Contact      | An echo wall. Behind it the beads fly home, turn back into a drop, and everything starts again |
@@ -45,6 +45,7 @@ The daylight follows the clock in Bangalore. Add `?time=18:10` to the address to
 | <kbd>Shift</kbd>             | Hurry                                        |
 | Drag                         | Look around while you walk                   |
 | <kbd>M</kbd>                 | Floor plan. Click a room to go there         |
+| <kbd>E</kbd>                 | At the table: read my resume                 |
 | <kbd>F</kbd>                 | Frames per second, and how sharp the picture |
 
 ## Run it
@@ -75,6 +76,7 @@ src/
   facing.js              how a sculpture turns to follow you
   flood.js               the stepwell as a tank: when it fills, when its doors open
   exits.js               the ways out of every room: where they are, and where they lead
+  table.js               the resume on its table: how it lies, rises and gets into your hands
   camera.js              rides or walks, and moves smoothly from one to the other
   scroll.js, quality.js  scroll position; sharpness traded for speed
   opening/               the drop, holding it, and the clock that starts when it lands
@@ -90,12 +92,14 @@ src/
     spouts.js, gates.js  what fills the stepwell; the glass doors that keep the water in
     model.js, mini.js    the floor as a model, cut open and seen from above; the mini map
     posters.js           cloth prints on the line. poster-art.js draws them
+    resume.js            the sheet on the table, its shadow, and the sign above the lamp
     fluid.js, post.js    air that the pointer stirs; bloom and colour grade
-  ui/                    index and mini map, scroll wheel, labels, readouts
+  ui/                    index and mini map, reading the resume, scroll wheel, labels, readouts
 tests/                   rides, walks and swims through the building; made-up slow machines
 tools/
   bake/                  the building itself, and the path tracer that computes its light
   robot/                 the model of the robot arm, as a Blender script
+  resume.py              turns the PDF of the resume into the sheet on the table
 ```
 
 ### Add or change a room
@@ -107,6 +111,11 @@ tools/
    `npm test` tells you if a wall is in the way, or if a door leads somewhere else than it says.
 
 `npm run robot` rebuilds the arm (needs `pip install bpy`), and `npm run year` reads the past year from GitHub.
+
+### Update the resume
+
+Replace `public/Adarsh_Singh_Resume.pdf` with the new one (a single A4 page) and run `npm run resume`. It needs
+`pip install pymupdf pillow`. If you forget the second step, `npm test` tells you.
 
 ## How it works
 
@@ -127,6 +136,9 @@ tools/
   your feet push around. A sheet of light rays goes through those waves, so the bright net on the floor is the real
   one. Seen from below, the surface is a round window with a mirror around it, as it is in nature. Water swallows red
   before blue, and it is measured along every line of sight, so half of the picture can be under water.
+- **Resume.** The sheet on the table is part of the 3D scene. When you pick it up, the real page takes its place: a CSS
+  transform puts it exactly where the camera sees the sheet, and then carries it to the middle of the screen. So the
+  letters are sharp all the way, and at the end it is text you can select, with links that work.
 - **Map.** The index and the mini map draw the building itself, with its real light, cut off at 2.7 metres. The beads in
   it are the real ones too, so you can watch them fly from room to room.
 - **Speed.** The page measures the screen's refresh rate. If frames run late it tries a lower resolution, and keeps it
