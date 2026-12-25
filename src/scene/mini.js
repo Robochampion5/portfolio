@@ -40,7 +40,10 @@ export function buildMini(renderer, model) {
           // it fades out towards the edges instead of ending in a frame
           vec2 q = abs(u - .5) * uShape, room = uShape * .5 - q;
           float edge = smoothstep(0., 34., min(room.x, room.y) - 14. * smoothstep(.2, 1., length(q / uShape * 2.) - .55));
-          gl_FragColor = vec4(film(c.rgb * 1.25), c.a) * edge * uShow;
+          c = vec4(film(c.rgb * 1.25), c.a) * edge;
+          // and the room behind it gets darker, so that the two do not mix
+          float shade = .62 * smoothstep(1.02, .45, length(q / uShape * 2.));
+          gl_FragColor = (c + vec4(0., 0., 0., shade) * (1. - c.a)) * uShow;
         }
       `,
     }),

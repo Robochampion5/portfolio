@@ -80,6 +80,7 @@ export function createMap({ model, view, travel, canOpen, blink }) {
     const [ax, ay] = spotOn(eye, me.x - Math.sin(me.yaw) * 2, 0.1, me.z - Math.cos(me.yaw) * 2);
     const turn = Math.atan2((ay - y) * height, (ax - x) * width) + Math.PI / 2;
     el.style.transform = `translate(${(x * width).toFixed(1)}px, ${(y * height).toFixed(1)}px) rotate(${turn.toFixed(3)}rad)`;
+    return [x * width, y * height];
   };
 
   /* ---------- the whole floor ---------- */
@@ -235,19 +236,42 @@ export function createMap({ model, view, travel, canOpen, blink }) {
   /* ---------- every frame ---------- */
 
   let before = '';
-  const shift = (list, spots, eye, width, height, margin) =>
-    list.forEach((el, i) => {
-      const [x, z, y] = spots[i];
-      const [u, v] = spotOn(eye, x, y ?? 0.1, z);
-      el.style.transform = `translate(${(u * width).toFixed(1)}px, ${(v * height).toFixed(1)}px)`;
-      if (!margin) return;
-      const [across, down] = margin;
-      const inside =
-        Math.abs(u - 0.5) * width < width / 2 - across && Math.abs(v - 0.5) * height < height / 2 - down;
-      el.style.opacity = inside ? 1 : 0;
+  const put = (el, x, y) => {
+    el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  };
+  const widths = new Map();
+  const widthOf = (el) => {
+    if (!widths.get(el)) widths.set(el, el.offsetWidth);
+    return widths.get(el);
+  };
+
+  /* the names on the index. One that would be under the marker steps aside and stands next to it */
+  const aside = signs.map(() => 0);
+  function nameRooms(dt, w, h) {
+    const [mx, my] = mark(you, camera, w, h);
+    ROOMS.forEach(({ sign: [x, z, y = 0.1] }, i) => {
+      const [u, v] = spotOn(camera, x, y, z);
+      const [left, top] = [u * w, v * h];
+      const under = mx > left - 14 && mx < left + widthOf(signs[i]) && my > top - 16 && my < top + 24;
+      aside[i] = ease(aside[i], under ? mx + 16 - left : 0, 9, dt);
+      put(signs[i], left + aside[i], top);
     });
-  const corners = ROOMS.map((room) => room.sign);
+  }
+
+  /* the names on the mini map, below the sculptures. They go when they would be cut off, or under the marker */
   const middles = rooms.map(({ id, stage: [x, , z] }) => (id === 'line' ? [21.5, 2.2] : [x, z]));
+  function nameNearby(eye, w, h) {
+    const [mx, my] = mark(youSmall, eye, w, h);
+    small.forEach((el, i) => {
+      const [u, v] = spotOn(eye, middles[i][0], 0.1, middles[i][1]);
+      const [x, y] = [u * w, v * h];
+      const cut = Math.abs(x - w / 2) > w / 2 - 44 || Math.abs(y - h / 2) > h / 2 - 26;
+      const under = Math.abs(x - mx) < widthOf(el.firstChild) / 2 + 10 && my > y + 4 && my < y + 40;
+      put(el, x, y);
+      el.style.opacity = cut || under ? 0 : 1;
+      el.classList.toggle('hot', i === me.room);
+    });
+  }
 
   return {
     camera,
@@ -275,8 +299,7 @@ export function createMap({ model, view, travel, canOpen, blink }) {
         stage.style.setProperty('--x', `${-left}px`);
         stage.style.setProperty('--y', `${-top}px`);
         stage.classList.toggle('ready', showing && time > ZOOM * 0.45 && !leaving);
-        shift(signs, corners, camera, w, h);
-        mark(you, camera, w, h);
+        nameRooms(dt, w, h);
         return;
       }
       const here = `${me.x.toFixed(2)} ${me.z.toFixed(2)} ${me.yaw.toFixed(2)}`;
@@ -286,9 +309,7 @@ export function createMap({ model, view, travel, canOpen, blink }) {
       }
       if (!mini) return;
       const [w, h] = [window_.clientWidth, window_.clientHeight];
-      shift(small, middles, mini, w, h, [44, 26]);
-      small.forEach((el, i) => el.classList.toggle('hot', i === me.room));
-      mark(youSmall, mini, w, h);
+      nameNearby(mini, w, h);
       if (name.textContent !== rooms[me.room].name) name.textContent = rooms[me.room].name;
     },
     /* takes the picture for the header */

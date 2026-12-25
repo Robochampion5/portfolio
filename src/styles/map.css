@@ -289,6 +289,8 @@
 #index .sign {
   padding: 4px 5px;
   margin: -4px -5px;
+  color: #e8ecef;
+  background: #07090cb0; /* easy to read on any colour, even on moving water */
 }
 #index .sign.hot {
   color: #08090b;

@@ -36,7 +36,7 @@ export const ROOMS = [
   {
     id: 'line',
     name: 'Drying line',
-    sign: [13.2, 9.9],
+    sign: [13.2, 6.2],
     shape: 'M12.1-9.7H30.6L29.85-7.5A23 23 0 0 1 29.85 11.9L35.35 14.4H12.1Z',
   },
   {
