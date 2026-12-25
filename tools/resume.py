@@ -4,11 +4,10 @@
     npm run resume
 
 To update it, replace public/Adarsh_Singh_Resume.pdf and run this again. Any PDF with one A4 page will do.
-It writes three files to src/assets/resume/:
+It writes to src/assets/resume/:
 
-    page.svg   the page as shapes, so it is sharp at any size
-    text.svg   its text and its links, invisible, to lie on top of it: to select, to search and for screen readers
-    page.webp  a picture of it, for the paper on the table
+    page-880.webp and so on   pictures of the page: for the sheet on the table, and to read it. The number is the width
+    text.svg                  its text and its links, invisible, to lie on top: to select, to search, for screen readers
 """
 
 import hashlib
@@ -23,34 +22,12 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 PDF = ROOT / "public" / "Adarsh_Singh_Resume.pdf"
 OUT = ROOT / "src" / "assets" / "resume"
-PICTURE = 1400  # pixels: how wide page.webp is
+WIDTHS = 880, 1760, 2640  # pixels: a screen with one, two or three of them per point
+PAPER = 244, 243, 240  # pure white would be too bright in a dark room. The same as in src/styles/resume.css
 
 
 def short(number, digits):
     return re.sub(r"^(-?)0\.", r"\1.", f"{float(number):.{digits}f}".rstrip("0").rstrip(".") or "0")
-
-
-def shapes(page):
-    """PyMuPDF draws every letter in a grid of 1 by 1 with many decimals. A grid of 1000 needs none of them."""
-    svg = page.get_svg_image(text_as_path=True)
-    names = {}
-
-    def outline(match):
-        name = names.setdefault(match[1], f"g{len(names)}")
-        d = re.sub(r"-?\d*\.?\d+(?:e-?\d+)?", lambda n: f" {round(float(n[0]) * 1000)}", match[2])
-        d = re.sub(r"([A-Za-z,]) ", r"\1", d).replace(" -", "-").strip()
-        return f'<path id="{name}" d="{d}"/>'
-
-    def letter(match):
-        a, _, _, d, x, y = (float(v) for v in match[2].split(","))
-        place = f"matrix({short(a / 1000, 5)} 0 0 {short(d / 1000, 5)} {short(x, 2)} {short(y, 2)})"
-        return f'<use href="#{names[match[1]]}" transform="{place}"{match[3]}/>'
-
-    svg = re.sub(r'<path id="(font_\w+)" d="([^"]*)"/>', outline, svg)
-    svg = re.sub(r'<use data-text="[^"]*" xlink:href="#(font_\w+)" transform="matrix\(([^)]*)\)"([^/]*)/>', letter, svg)
-    svg = re.sub(r' xmlns:(xlink|inkscape)="[^"]*"| version="1.1"', "", svg)
-    assert "font_" not in svg, "PyMuPDF writes its letters in another way now"
-    return svg.replace("\n", "") + "\n"
 
 
 def words(page, of):
@@ -85,13 +62,14 @@ def words(page, of):
     return "\n".join([*out, "</svg>", ""])
 
 
-def picture(page):
-    scale = 2 * PICTURE / page.rect.width
+def picture(page, width):
+    times = max(1, round(3520 / width))  # drawn larger first, so that the edges are smooth
+    scale = times * width / page.rect.width
     png = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False).tobytes("png")
-    image = Image.open(io.BytesIO(png)).convert("L")
-    image = image.resize((PICTURE, round(PICTURE * page.rect.height / page.rect.width)), Image.LANCZOS)
-    # eight greys are enough for black letters on white, and make a smaller file
-    return image.point(lambda v: round(round(v / 255 * 7) / 7 * 255))
+    size = width, round(width * page.rect.height / page.rect.width)
+    image = Image.open(io.BytesIO(png)).convert("RGB").resize(size, Image.LANCZOS)
+    # sixteen steps from black to white look the same, and make the file much smaller
+    return image.point([round(round(v / 255 * 15) / 15 * white) for white in PAPER for v in range(256)])
 
 
 def main():
@@ -102,9 +80,9 @@ def main():
     if abs(page.rect.height / page.rect.width - 297 / 210) > 0.01:
         raise SystemExit("The sheet on the table is A4, and this page is not.")
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "page.svg").write_text(shapes(page))
     (OUT / "text.svg").write_text(words(page, hashlib.sha1(PDF.read_bytes()).hexdigest()))
-    picture(page).save(OUT / "page.webp", lossless=True, quality=100, method=6)
+    for width in WIDTHS:
+        picture(page, width).save(OUT / f"page-{width}.webp", lossless=True, quality=100, method=6)
     for file in sorted(OUT.iterdir()):
         print(f"{file.relative_to(ROOT)}  {file.stat().st_size / 1000:.0f} kB")
 

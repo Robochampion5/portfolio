@@ -1,5 +1,7 @@
 // Reading the resume. The sheet on the table flies into your hands, and on the way it becomes a real page: sharp, with text and links.
-import shapes from '../assets/resume/page.svg';
+import page1 from '../assets/resume/page-880.webp';
+import page2 from '../assets/resume/page-1760.webp';
+import page3 from '../assets/resume/page-2640.webp';
 import { still } from '../device.js';
 import { clamp, vec3 } from '../scene/shared.js';
 import { asTransform, between, inHand, SHEET } from '../table.js';
@@ -8,6 +10,7 @@ const PDF = '/Adarsh_Singh_Resume.pdf';
 const UP = 0.95; // seconds to pick it up
 const DOWN = 0.7; // and to put it back
 const LONGEST = 0.8; // seconds to wait for the page, if the connection is slow
+const WIDE = 880; // pixels, at most. The same as in src/styles/resume.css
 
 /*
   paper   the sheet in the room, from scene/resume.js
@@ -18,6 +21,7 @@ export function createResume({ paper, camera, view, blink, canOpen, come, leave 
   const dialog = document.querySelector('#resume');
   const page = dialog.querySelector('.page');
   const zoom = dialog.querySelector('.zoom');
+  const picture = new Image();
   const hint = document.querySelector('#pick');
   const hand = { position: vec3(), quaternion: camera.quaternion.clone() };
   let state = 'table'; // then up, here and down
@@ -29,11 +33,15 @@ export function createResume({ paper, camera, view, blink, canOpen, come, leave 
   let added = false; // to the history, so that the back button closes it
   let expected = false; // our own step back in the history
 
-  /* the shapes of the page, and its text on top: nobody sees that, but you can select it, search it and have it read out */
+  /* a picture of the page, and its text on top: nobody sees that, but you can select it, search it and have it read out */
   async function fill() {
-    const [{ default: text }] = await Promise.all([import('../assets/resume/text.svg?raw')]);
-    const picture = new Image();
-    Object.assign(picture, { alt: '', src: shapes, draggable: false });
+    const { default: text } = await import('../assets/resume/text.svg?raw');
+    Object.assign(picture, {
+      alt: '',
+      draggable: false,
+      sizes: `min(${WIDE}px, 100vw - 32px)`,
+      srcset: `${page1} 880w, ${page2} 1760w, ${page3} 2640w`,
+    });
     page.append(picture);
     page.insertAdjacentHTML('beforeend', text);
     await picture.decode().catch(() => {});
@@ -123,6 +131,7 @@ export function createResume({ paper, camera, view, blink, canOpen, come, leave 
     dialog.classList.toggle('large', on);
     zoom.textContent = on ? 'Zoom out' : 'Zoom in';
     if (!on) return;
+    picture.sizes = `${WIDE}px`; // it needs a sharper picture now
     dialog.scrollTo({
       left: page.offsetLeft + x * page.offsetWidth - dialog.clientWidth / 2,
       top: page.offsetTop + y * page.offsetHeight - dialog.clientHeight / 2,

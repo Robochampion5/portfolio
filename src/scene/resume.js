@@ -1,6 +1,7 @@
 // My resume as a sheet of paper on the table, with its shadow and a sign above the lamp. Reading it is in src/ui/resume.js.
 import * as THREE from 'three';
-import pictureUrl from '../assets/resume/page.webp';
+import largeUrl from '../assets/resume/page-1760.webp';
+import smallUrl from '../assets/resume/page-880.webp';
 import { still, touch } from '../device.js';
 import { brightness } from '../exits.js';
 import { towards, turnBy } from '../facing.js';
@@ -86,7 +87,7 @@ export function buildResume(scene, renderer) {
           vec3 E = vec3(1., .74, .46) * lamp * 1.05 + vec3(1., .84, .66) * .075 + uSky * .03 * (.5 + .5 * m.y) + swarmOn(w, m) + torchOn(w, m);
           E *= 1. + .22 * uHover;
           // from further away thin letters blur into the paper, so they get a little darker
-          float ink = min((1. - texture2D(tPage, at, -.6).r) * 1.5, 1.) * (front ? 1. : .10) * uPrinted;
+          float ink = min((1. - texture2D(tPage, at, -.6).r * 1.045) * 1.5, 1.) * (front ? 1. : .10) * uPrinted;
           vec3 c = mix(vec3(.86, .85, .82), vec3(.030, .031, .036), ink) * E;
           c /= 1. + .45 * max(c.r - .30, 0.); // close to the lamp it must not glow
           gl_FragColor = vec4(mix(c * lit(w) * uLight, fogCol(w), fogAmt(w)), 1.);
@@ -187,7 +188,7 @@ export function buildResume(scene, renderer) {
     },
     /* the picture of the page can come later: until then the paper is blank */
     async load() {
-      const answer = await fetch(pictureUrl);
+      const answer = await fetch(devicePixelRatio > 1 && !touch ? largeUrl : smallUrl);
       const picture = await createImageBitmap(await answer.blob(), { imageOrientation: 'flipY' });
       const page = new THREE.Texture(picture);
       Object.assign(page, {
