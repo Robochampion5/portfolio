@@ -377,6 +377,9 @@ span(-10.2, -10.0, -8.6, -1.2, 0, 0.78, DARK)
 warm((-10.32, 0.53, -8.2), (0, 0, 6.6), (0.1, 0, 0), 34)
 for z in (-7.6, -5.4, -3.2):
     span(-11.3, -10.5, z, z + 1.2, 0.5, 0.5 + between(0.25, 0.9), PAPER, SHEET, line=0)
+# lamps for the corners, so nobody walks into the dark
+for x, z, nx, nz in ((-8.9, -9.35, 0, -1), (8.9, -9.35, 0, -1), (11.1, -7.2, 1, 0), (11.1, 11.9, 1, 0), (-11.1, 6.6, -1, 0), (0.1, 13.75, 0, 1)):
+    uplight(x, z, nx, nz, 85)
 # the robot's plinth
 box(5.0, -2.9, 2.0, 2.0, 0, 0.18, DARK, line=2)
 
@@ -446,6 +449,10 @@ for i in range(3):  # the public gallery, against the west wall
 for x in (-27.0, -20.8):
     uplight(x, -22.75, 0, -1, 120)
 uplight(-13.1, -21.6, 1, 0, 90)
+for x in (-25.4, -18.6):
+    uplight(x, -10.62, 0, 1, 80)
+for i in range(3):  # and a thin one under the edge of every seat
+    warm((-33.38 - i * 0.6, 0.42 * (i + 1) - 0.09, -22.2), (0, 0, 4.8), (0, 0.05, 0), 22)
 
 # ---------- 4. Munimji: ribs that open like a fan, over a market lane ----------
 
@@ -492,6 +499,8 @@ for k in range(8):  # narrow stairs for feet
 uplight(13.0, -11.0, -1, 0, 80)
 uplight(33.9, -11.0, 0, 1, 90)
 uplight(24.0, -11.0, 0, 1, 70)
+uplight(34.95, -20.6, 1, 0, 70)
+uplight(12.75, -21.9, -1, 0, 60)
 
 # ---------- 6. the drying line: a bowed wall with posters in front ----------
 
@@ -517,6 +526,12 @@ for z in (-7.4, 11.8):  # flat files, with prints in them
     span(12.45, 13.5, z - 1.2, z + 1.0, 1.0, 1.0 + between(0.1, 0.3), PAPER, SHEET, line=0)
 span(16.6, 18.0, 0.4, 3.8, 0, 0.82, WOOD, TIMBER)  # a table to look at proofs
 span(16.8, 17.8, 0.7, 2.1, 0.82, 0.9, PAPER, SHEET, line=0)
+span(17.05, 17.55, 0.5, 3.7, 3.0, 3.1, STEEL, METAL, line=0)  # with a long lamp hanging over it
+warm((17.1, 2.99, 0.6), (0.4, 0, 0), (0, 0, 3.0), 46)
+for z in (0.9, 3.3):
+    span(17.285, 17.315, z, z + 0.03, 3.1, RING, STEEL, METAL, line=0)
+uplight(15.0, -9.35, 0, -1, 85)
+uplight(21.6, -9.35, 0, -1, 85)
 
 # ---------- 7. ParkNear: a car park that has slipped off the grid ----------
 
@@ -540,6 +555,9 @@ for z in (17.0, 19.5, 22.1, 24.7):
     uplight(EAST - 0.4, z, 1, 0, 70)
 uplight(18.0, SOUTH - 0.4, 0, 1, 90)
 uplight(27.5, SOUTH - 0.4, 0, 1, 90)
+uplight(33.2, SOUTH - 0.4, 0, 1, 70)
+uplight(12.6, 15.8, -1, 0, 70)
+uplight(31.9, 13.55, 0.42, -0.91, 80)
 
 # ---------- 8. Open source: the way forks around the stage and merges again ----------
 
@@ -552,6 +570,8 @@ for side in (-1, 1):  # two low wedges, pointing east and west
     warm((back + side * 0.4, 0.05, OZ - 1.7), (0, 0, 3.4), (side * 0.12, 0, 0), 30)
 for x in (-9.6, -4.8, 0.0, 4.8, 9.6):
     uplight(x, 15.1, 0, -1, 80)
+for x in (-10.5, 10.5):
+    uplight(x, SOUTH - 0.4, 0, 1, 65)
 
 # ---------- 9. Contact: a niche that turns you round ----------
 
@@ -565,3 +585,5 @@ for i in range(9):
          (0.12 * math.cos(t), 0, 0.12 * math.sin(t)), 70)
 uplight(-12.5, 25.6, 1, 0, 80)
 uplight(-12.5, 15.6, 1, 0, 80)
+uplight(-20.9, 15.1, 0, -1, 70)
+uplight(-19.6, SOUTH - 0.4, 0, 1, 70)
