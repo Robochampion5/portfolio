@@ -419,7 +419,7 @@ function buildLamps(scene, floor) {
         flat varying float k;
         void main() {
           vec3 c = k < .5 ? uLamp * 1.12 * blackout(w) : k < 1.5 ? uSky * .030
-            : uSky * .105 * (.30 + .70 * smoothstep(0., 7., w.y)) * smoothstep(.02, .035, abs(fract(w.y / 1.3) - .5));
+            : uSky * .074 * (.30 + .70 * smoothstep(0., 7., w.y)) * smoothstep(.02, .035, abs(fract(w.y / 1.3) - .5));
           gl_FragColor = vec4(mix(c * lit(w) * uLight, fogCol(w), fogAmt(w) * .6), 1.);
         }
       `,

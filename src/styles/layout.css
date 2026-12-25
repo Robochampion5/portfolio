@@ -35,6 +35,16 @@ header {
 header > * {
   pointer-events: auto;
 }
+/* a little shade, because there can be a window behind the links */
+.live header::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 26svh;
+  background: linear-gradient(#020304b3, #02030470 45%, #02030400);
+  pointer-events: none;
+}
 header .me {
   padding-block: 3px;
 }
@@ -359,11 +369,7 @@ footer {
   header nav {
     display: none;
   }
-  header::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto;
-    z-index: -1;
+  .live header::before {
     height: 30svh;
     background: linear-gradient(#020304f2, #020304b8 38%, #02030400);
   }
