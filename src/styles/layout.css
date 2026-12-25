@@ -253,6 +253,32 @@ section .say {
   min-height: 1.5em;
   color: var(--mid);
 }
+.keys {
+  color: var(--dim);
+}
+kbd {
+  display: inline-block;
+  min-width: 2em;
+  margin-left: 4px;
+  padding: 2px 5px;
+  border: 1px dashed #ffffff4d;
+  color: var(--mid);
+  font: inherit;
+  text-align: center;
+}
+@media (pointer: coarse) {
+  .keys {
+    display: none;
+  }
+}
+.flat :is(.keys, #line) {
+  display: none;
+}
+/* once you walk, the invitation is no longer needed */
+.walking #start > div {
+  opacity: 0;
+}
+
 dl {
   display: grid;
   grid-template-columns: auto 1fr;

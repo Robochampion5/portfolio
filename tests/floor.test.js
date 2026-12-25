@@ -5,7 +5,8 @@ import { test } from 'node:test';
 
 globalThis.matchMedia = () => ({ matches: false });
 const { createRide } = await import('../src/ride.js');
-const { rooms } = await import('../src/rooms.js');
+const { roomAt, rooms } = await import('../src/rooms.js');
+const { createWalk } = await import('../src/walk.js');
 
 const floor = JSON.parse(readFileSync(new URL('../src/assets/floor/floor.json', import.meta.url)));
 const ride = createRide(floor.loop, rooms);
@@ -40,5 +41,47 @@ test('the ride is one closed loop', () => {
   for (let i = 0; i < 6; i++) {
     const gap = i === 3 ? Math.sin(first[i] - last[i]) : first[i] - last[i];
     assert.ok(Math.abs(gap) < 1e-6);
+  }
+});
+
+test('on foot you can go round the whole floor, through every room', () => {
+  const walk = createWalk(floor.boxes);
+  const seen = new Set();
+  walk.start({ eye: { x: 0, y: 1.7, z: 11 }, yaw: 0, pitch: 0 });
+  walk.held.add('forward');
+  const { length, at } = ride.line;
+  for (let d = ride.line.nearest(0, 11); d < length * 1.02 + ride.line.nearest(0, 11); d += 0.05) {
+    /* always turn towards a point a little ahead */
+    const [x, z] = at(d + 1.2);
+    walk.me.yaw = Math.atan2(walk.me.x - x, walk.me.z - z);
+    walk.step(0.05 / 3.3);
+    seen.add(rooms[roomAt(walk.me.x, walk.me.z)].id);
+    const [px, pz] = at(d);
+    assert.ok(
+      Math.hypot(walk.me.x - px, walk.me.z - pz) < 2.6,
+      `stuck near ${walk.me.x.toFixed(1)}, ${walk.me.z.toFixed(1)}`,
+    );
+  }
+  assert.equal(seen.size, rooms.length);
+});
+
+test('however you walk, you stay inside and on your feet', () => {
+  const walk = createWalk(floor.boxes);
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const { camera } of rooms) {
+    walk.start({ eye: { x: camera[0], y: camera[1], z: camera[2] }, yaw: random() * 6, pitch: 0 });
+    walk.held.add('forward');
+    walk.me.hurry = true;
+    for (let i = 0; i < 9000; i++) {
+      if (random() < 0.02) walk.me.yaw += (random() - 0.5) * 3;
+      walk.step(random() < 0.05 ? 0.05 : 0.016);
+      const { x, z, base: feet } = walk.me;
+      assert.ok(Math.abs(x) < 35.4 && z > -23.4 && z < 26.8, `outside at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      assert.ok(
+        feet > -2.7 && feet < 1.6,
+        `feet at ${feet.toFixed(2)} near ${x.toFixed(1)}, ${z.toFixed(1)}`,
+      );
+    }
   }
 });
