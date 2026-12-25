@@ -122,12 +122,18 @@ function drawDrop() {
   pen.globalAlpha = 1;
 }
 
+const HOLD = 'Hold to deploy';
+const HINT = touch ? 'Press anywhere' : 'Or hold space';
+let typing = 0;
+
 /* a line that types itself */
 function type(el, text, then) {
+  const mine = ++typing;
   let n = 0;
   el.textContent = '';
   el.classList.add('typing');
   (function next() {
+    if (mine !== typing) return; // interrupted, because someone is already holding
     el.textContent = text.slice(0, ++n);
     if (n < text.length) setTimeout(next, 34);
     else then?.();
@@ -139,14 +145,30 @@ function open() {
   shown = 2;
   box.dataset.state = 'open';
   setTimeout(() => {
-    type(ask, 'Hold to drop the ink', () => type(hint, touch ? 'Press anywhere' : 'Or hold space'));
+    if (!hold) type(ask, HOLD, () => type(hint, HINT));
   }, 750);
+}
+
+/* loading is shipping: every part of it has the name of a step on the way to production */
+const STAGES = ['Staging', 'Committing', 'Pushing', 'Reviewing', 'Merging'];
+const GLYPHS = 'abcdef0123456789';
+const percent = (part) => `${String(Math.round(part * 100)).padStart(3, '0')}%`;
+let step = -1; // the stage on show
+let since = 0; // when it came
+function stage(part) {
+  const next = Math.min(STAGES.length - 1, Math.floor(part * STAGES.length));
+  if (next !== step) [step, since] = [next, time];
+  /* a new word starts as a hash, and is readable a moment later */
+  const clear = still ? 99 : Math.floor((time - since) / 0.028);
+  return [...STAGES[step]]
+    .map((c, i) => (i < clear ? c : GLYPHS[Math.floor(Math.random() * GLYPHS.length)]))
+    .join('');
 }
 
 function showLoading(dt) {
   target = Math.max(target, Math.min(0.3, time * 0.11)); // creep forward until the first real news
   shown = Math.min(target, shown + dt * 0.52);
-  ask.textContent = `Ink ${String(Math.round(shown * 100)).padStart(3, '0')}%`;
+  ask.textContent = `${stage(shown)} ${percent(shown)}`;
   document.documentElement.style.setProperty('--load', shown.toFixed(3));
   if (shown >= 0.999) open();
 }
@@ -182,11 +204,15 @@ export const gate = {
   load(part) {
     target = Math.max(target, part);
   },
-  /* 0 to 1: how full the drop is. The words fade while it fills */
+  /* 0 to 1: how full the drop is */
   hold(part) {
     if (part === hold) return;
     hold = part;
-    if (opened && !fall) ask.style.opacity = hint.style.opacity = Math.max(0, 1 - part * 4);
+    if (!opened || fall) return;
+    typing++;
+    hint.textContent = HINT;
+    ask.textContent = part > 0 ? `Deploying ${percent(part)}` : HOLD;
+    hint.style.opacity = Math.max(0, 1 - part * 4);
   },
   /* lets go of the drop. Resolves when it reaches the given height on the page, in pixels */
   fall(height) {
