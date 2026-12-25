@@ -7,7 +7,6 @@ const PEARL = '#b4c4e6';
 /*
   shape   index into the list of sculptures in scene/shapes.js. The drying line has none: the beads fly past
   stage   where the sculpture stands: x, floor height, z. The same numbers as in tools/bake/floor.py
-  front   the way the sculpture faces, in degrees: 0 is south, 90 is east
   ink     the room's colour, which also lights it
   paper   colour of the plain beads
   bead    bead size
@@ -22,7 +21,6 @@ export const rooms = [
     name: 'Start',
     shape: 0,
     stage: [0, 0, 0],
-    front: 0,
     ink: '#6f97ff',
     paper: PEARL,
     bead: 1.02,
@@ -35,7 +33,6 @@ export const rooms = [
     name: 'About',
     shape: 7,
     stage: [-23.6, 0, 2.2],
-    front: 100,
     ink: '#12b9ea',
     paper: PEARL,
     bead: 1.02,
@@ -49,7 +46,6 @@ export const rooms = [
     name: 'Nyaya Setu',
     shape: 1,
     stage: [-23.9, 0, -18.7],
-    front: -33,
     ink: '#ffb41f',
     paper: STEEL,
     bead: 1,
@@ -62,7 +58,6 @@ export const rooms = [
     name: 'Munimji',
     shape: 2,
     stage: [0.6, 0, -16.6],
-    front: -91,
     ink: '#16c86c',
     paper: STEEL,
     bead: 0.92,
@@ -75,7 +70,6 @@ export const rooms = [
     name: 'Will It Sink',
     shape: 3,
     stage: [26, -2, -18.2],
-    front: -45,
     ink: '#1f6cff',
     paper: STEEL,
     bead: 1.05,
@@ -89,7 +83,6 @@ export const rooms = [
     name: 'Drying line',
     shape: null,
     stage: [27.5, 0, 2.2],
-    front: -90,
     ink: '#c9d2e6',
     paper: STEEL,
     bead: 1,
@@ -103,7 +96,6 @@ export const rooms = [
     name: 'ParkNear',
     shape: 4,
     stage: [24.4, 0, 20.3],
-    front: 176,
     ink: '#ff2f8b',
     paper: STEEL,
     bead: 0.98,
@@ -116,7 +108,6 @@ export const rooms = [
     name: 'Open source',
     shape: 5,
     stage: [0, 0, 20.7],
-    front: 121,
     ink: '#8a55ff',
     paper: STEEL,
     bead: 0.95,
@@ -129,7 +120,6 @@ export const rooms = [
     name: 'Contact',
     shape: 6,
     stage: [-24, 0, 20.7],
-    front: 90,
     ink: '#6f97ff',
     paper: '#a9b9dc',
     bead: 0.84,

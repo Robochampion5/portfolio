@@ -383,7 +383,7 @@ export function buildModel(floor, building, live) {
   const dots = new THREE.BufferGeometry();
   attr(dots, 'position', new Array(DOTS * 3).fill(0), 3);
   const size = { value: 1 };
-  const figures = rooms.map(({ id, shape, stage, front }, i) => {
+  const figures = rooms.map(({ shape, stage }, i) => {
     if (shape === null) return null;
     const material = new THREE.ShaderMaterial({
       uniforms: {
@@ -391,7 +391,7 @@ export function buildModel(floor, building, live) {
         tA: { value: null },
         tN: { value: null },
         uStop: { value: shape },
-        uStage: { value: new THREE.Vector4(...stage, id === 'about' ? 0 : (front * Math.PI) / 180) },
+        uStage: { value: vec3(...stage) },
         uInk: { value: looks[i].ink },
         uPaper: { value: looks[i].paper },
         uSize: size,
@@ -405,11 +405,10 @@ export function buildModel(floor, building, live) {
       },
       vertexShader:
         GLSL +
-        'uniform float uFace;' +
         MOTION +
         /* glsl */ `
         uniform sampler2D tA, tN;
-        uniform vec4 uStage;
+        uniform vec3 uStage;
         uniform vec3 uInk, uPaper;
         uniform float uStop, uSize, uGlow;
         varying vec3 c;
@@ -417,7 +416,8 @@ export function buildModel(floor, building, live) {
           int i = (gl_VertexID * ${Math.floor((SIDE * SIDE) / DOTS)}) % ${SIDE * SIDE};
           ivec2 id = ivec2(i % ${SIDE}, i / ${SIDE});
           vec4 q = texelFetch(tA, id, 0), m = texelFetch(tN, id, 0);
-          vec3 n = m.xyz, p = onStage(pose(q, n, uStop, uT), uStage);
+          // seen from above they all stand straight on the page
+          vec3 n = m.xyz, p = onStage(pose(q, n, uStop, uT), vec4(uStage, atan(viewMatrix[0][2], viewMatrix[2][2])));
           n = normalize(n);
           float k = m.w;
           vec3 base = k < .5 ? uPaper : k < 1.5 ? uInk : k < 2.5 ? vec3(.02, .50, .92) : k < 3.5 ? vec3(.92, .05, .34) : k < 4.5 ? vec3(1., .66, .05) : k < 5.5 ? vec3(.018, .022, .034) : vec3(.35, .42, .62);

@@ -28,6 +28,8 @@ site: press <kbd>M</kbd> and the building opens up, with everything in it still 
 | Open source  | Two branches that leave the main line and are merged again                                     |
 | Contact      | An echo wall. Behind it the beads fly home, turn back into a drop, and everything starts again |
 
+Every sculpture faces you. Walk around it and it turns along, so you never see its back.
+
 Every door has a frame of light in the colour of the room behind it, with the name of that room above. The frames are
 soft from far away and get brighter as you come closer.
 
@@ -70,6 +72,7 @@ src/
   director.js            which room is on: words, flying beads, light, the second drop
   ride.js                the camera's way through all rooms, worked out from the plan
   walk.js                walking and swimming: walls, steps, and the space around each sculpture
+  facing.js              how a sculpture turns to follow you
   flood.js               the stepwell as a tank: when it fills, when its doors open
   exits.js               the ways out of every room: where they are, and where they lead
   camera.js              rides or walks, and moves smoothly from one to the other
@@ -108,7 +111,8 @@ tools/
 ## How it works
 
 - **Beads.** Each bead keeps its position, speed and heat in floating point textures, and a fragment shader moves all
-  of them every frame. Between two rooms they follow a curve through the doors in five twisting strands.
+  of them every frame. Between two rooms they follow a curve through the doors in five twisting strands. A sculpture
+  that turns towards you carries its beads along like a turntable, so it stays sharp while it moves.
 - **Building.** The plan is a list of boxes in one Python file. The same file feeds the path tracer, the ride, the
   walls you bump into and the lines of light along the edges.
 - **Light.** Daylight, lamps and the glow of the sculptures are traced separately into three small images and mixed

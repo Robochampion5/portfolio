@@ -10,12 +10,7 @@ const PRINT = 4.8; // seconds the robot needs for the first sculpture
 const HIGH = 4.5; // metres: where the beads gather into a drop
 const radians = Math.PI / 180;
 
-export const placeOf = ({ id, stage, front }) => ({
-  stage,
-  front: id === 'about' ? 0 : front * radians, // that one always turns towards you by itself
-  turn: id === 'parknear' ? 17 * radians : 0,
-  light: front * radians,
-});
+export const placeOf = ({ id, stage }) => ({ stage, turn: id === 'parknear' ? 17 * radians : 0 });
 
 export function createDirector({ particles, ride, opening, onRoom }) {
   const { sim } = particles;

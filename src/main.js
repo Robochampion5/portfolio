@@ -554,7 +554,9 @@ function moveCamera(dt) {
   particles.u.uSz.value = dustSize.value = (view.ratio * view.height) / zoom;
   const [sx, sy, sz] = rooms[director.shown].stage;
   sheetCentre.set(sx, (director.shown === FLOOD ? Math.max(sy, uniforms.uWater.value) : sy) + 3.1, sz);
-  uniforms.uFace.value = Math.atan2(camera.position.x - sx, camera.position.z - sz);
+  /* on the floor plan all sculptures face the same way, straight out of the page */
+  if (map.showing) map.camera.getWorldDirection(aside).multiplyScalar(-1e5);
+  particles.face(map.showing ? aside : camera.position, dt);
 }
 
 /* light up the invisible box where the pointer presses beads against it */

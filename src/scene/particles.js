@@ -2,6 +2,7 @@
 // The beads stand together as a sculpture in one room, then fly to the next one through the doors.
 import * as THREE from 'three';
 import { still, touch } from '../device.js';
+import { SWAY, towards, turnBy } from '../facing.js';
 import { HALF } from './fluid.js';
 import { GLSL, NOZZLES, PITCH, airPlane, uniforms, vec3 } from './shared.js';
 import { COUNT, SIDE, randoms, ready } from './shapes.js';
@@ -16,7 +17,7 @@ export const MOTION = /* glsl */ `
   uniform vec3 uNozzle, uNozzleTo, uRoute[${STOPS}];
   uniform vec2 uAcross;
   uniform float uFlood;
-  const float TAU = 6.2831853;
+  const float TAU = 6.2831853, SWAY = ${SWAY};
   mat2 rot(float a) {
     float c = cos(a), s = sin(a);
     return mat2(c, -s, s, c);
@@ -129,15 +130,15 @@ export const MOTION = /* glsl */ `
       m.xy = spin * m.xy;
       n = m;
       p = c + m * q.z * .032 + vec3(0., 3.68, 0.);
-      turn = uFace * .85 + sin(t * .30) * .60;
+      turn = sin(t * .30);
     }
     else if (stop > 5.5) {
       p.z += sin(p.x * 1.3 + t * .9) * .06;
-      turn = sin(t * .5) * .14;
+      turn = sin(t * .5);
     }
     else if (stop < 1.5) {
       float a = sin(t * .8) * .13;
-      turn = sin(t * .31) * .5;
+      turn = sin(t * .31);
       if (k > .5 && k < 1.5) {
         p.xy = rot(a) * (p.xy - vec2(0., 4.5)) + vec2(0., 4.5);
         n.xy = rot(a) * n.xy;
@@ -147,14 +148,14 @@ export const MOTION = /* glsl */ `
       }
     }
     else if (stop < 2.5) {
-      turn = sin(t * .25) * .3;
+      turn = sin(t * .25);
       if (k > .5 && k < 3.5) {
         p.y += sin(t * 1.15 + k * 2.1) * .07;
         p.z += sin(t * .8 + k) * .05;
       }
     }
     else if (stop < 3.5) {
-      turn = sin(t * .27) * .5;
+      turn = sin(t * .27);
       float s1 = p.x * 2.1 + t * 1.5, s2 = p.z * 2.8 - t * 1.15 + p.x,
         w = .24 + .24 * sin(t * .35) + sin(s1) * .055 + sin(s2) * .045;
       if (k > 1.5) p.y = .8 + (p.y - .8) * (.75 + w) / .75;
@@ -177,12 +178,13 @@ export const MOTION = /* glsl */ `
       }
     }
     else if (stop < 4.5) {
-      turn = sin(t * .24) * .3;
+      turn = sin(t * .24);
       if (k > .5) p.y += abs(sin(t * 1.7)) * .28;
     }
-    else turn = sin(t * .28) * .34;
-    p.xz = rot(turn) * p.xz;
-    n.xz = rot(turn) * n.xz;
+    else turn = sin(t * .28);
+    // it faces you, see onStage, and only sways a little by itself
+    p.xz = rot(turn * SWAY) * p.xz;
+    n.xz = rot(turn * SWAY) * n.xz;
     p.y -= .3;
     return p;
   }
@@ -264,10 +266,10 @@ export function buildParticles(scene, renderer) {
     uHit: uniforms.uHit,
     uDropY: uniforms.uDropY,
     uPrint: uniforms.uPrint,
-    uFace: uniforms.uFace,
     /* the stages it leaves and arrives at: x, floor, z, and the way the sculpture faces */
     uStageA: { value: new THREE.Vector4() },
     uStageB: here,
+    uTurned: { value: new THREE.Vector2() }, // how far both have turned since the last frame
     /* the invisible boxes around them, which can stand at another angle */
     uBoxA: { value: new THREE.Vector4() },
     uBoxB: { value: new THREE.Vector4() },
@@ -306,7 +308,8 @@ export function buildParticles(scene, renderer) {
       layout(location = 2) out vec4 oNrm;
       uniform sampler2D tPos, tVel, tRnd, tA, tB, tNA, tNB, tFlow;
       uniform float uT, uDt, uInit, uSnap, uForm, uSince, uStopA, uStopB, uNoise, uFluid, uHold, uHit,
-        uDropY, uPrint, uFace, uLong, uJump, uSpray, uGather, uDropV;
+        uDropY, uPrint, uLong, uJump, uSpray, uGather, uDropV;
+      uniform vec2 uTurned;
       uniform vec3 uRt, uUp;
       uniform vec4 uStageA, uStageB, uBoxA, uBoxB, uWalker;
       float sq(float x) {
@@ -353,11 +356,18 @@ export function buildParticles(scene, renderer) {
             if (uSince < uDt * 1.5) p = goal;
           }
           // not printed yet
+          still_.xz = rot(stage.w) * still_.xz;
           float waiting = step(uForm, .002 + .97 * turnToPrint(still_, R)) * step(formed, .0005) * (1. - uGather);
           vec4 plan = vec4(0.);
           if (waiting > .5) {
             plan = script(R, uT, uHold, uDropY, uHit);
             goal = was = plan.xyz;
+          }
+          // the sculpture turns towards the visitor, and carries its beads along
+          if (flying < .5 && waiting < .5) {
+            mat2 by = rot(gone ? uTurned.y : uTurned.x);
+            p.xz = by * (p.xz - stage.xz) + stage.xz;
+            v.xz = by * v.xz;
           }
           // how fast its place is moving
           vec3 pull = (goal - was) / max(uDt, .001);
@@ -471,7 +481,7 @@ export function buildParticles(scene, renderer) {
     uInkB: { value: new THREE.Color() },
     uPaperA: { value: new THREE.Color() },
     uPaperB: { value: new THREE.Color() },
-    /* where the light on them comes from: above, and a little from the front of the sculpture */
+    /* where the light on them comes from: above, and a little from the visitor's side */
     uKeyA: { value: vec3() },
     uKeyB: { value: vec3() },
     uBeadA: { value: 1 },
@@ -655,10 +665,10 @@ export function buildParticles(scene, renderer) {
   shade.frustumCulled = false;
 
   let shown = 0;
-  const put = ({ stage, front, turn, light }) => {
-    s.uStageB.value.set(...stage, front);
-    s.uBoxB.value.set(...stage, turn);
-    u.uKeyB.value.set(-0.24, 0.8, 0.55).applyAxisAngle(UP, light);
+  const visitor = vec3(0, 0, 1);
+  const put = ({ stage: [x, y, z], turn }) => {
+    s.uStageB.value.set(x, y, z, towards(visitor.x - x, visitor.z - z));
+    s.uBoxB.value.set(x, y, z, turn);
   };
   return {
     points,
@@ -675,13 +685,12 @@ export function buildParticles(scene, renderer) {
     get busy() {
       return s.uSince.value < s.uLong.value * 0.9 + 0.7;
     },
-    /* the very first sculpture. place: { stage: [x, floor, z], front, turn, light }, angles in radians */
+    /* the very first sculpture. place: { stage: [x, floor, z], turn }, where turn is the angle of its invisible box */
     start(look, place) {
       this.dress(look);
       put(place);
       s.uStageA.value.copy(s.uStageB.value);
       s.uBoxA.value.copy(s.uBoxB.value);
-      u.uKeyA.value.copy(u.uKeyB.value);
       u.uInkA.value.copy(look.ink);
       u.uPaperA.value.copy(look.paper);
       u.uBeadA.value = u.uBeadB.value;
@@ -699,7 +708,6 @@ export function buildParticles(scene, renderer) {
       s.uSince.value = 0;
       s.uStageA.value.copy(s.uStageB.value);
       s.uBoxA.value.copy(s.uBoxB.value);
-      u.uKeyA.value.copy(u.uKeyB.value);
       put(place);
       s.uLong.value = still ? 0 : way.seconds;
       s.uJump.value = way.jump ? 1 : 0;
@@ -709,6 +717,17 @@ export function buildParticles(scene, renderer) {
       u.uBeadA.value = u.uBeadB.value;
       this.dress(look);
       return true;
+    },
+    /* turn towards the visitor: the sculpture they come to, and the one they leave */
+    face(eye, dt) {
+      visitor.copy(eye);
+      const { uStageA, uStageB, uTurned } = s;
+      [uStageA.value, uStageB.value].forEach((stage, i) => {
+        const by = turnBy(stage.w, eye.x - stage.x, eye.z - stage.z, dt);
+        stage.w += by;
+        uTurned.value.setComponent(i, by);
+        [u.uKeyA, u.uKeyB][i].value.set(-0.24, 0.8, 0.55).applyAxisAngle(UP, stage.w);
+      });
     },
     dress(look) {
       u.uInkB.value.copy(look.ink);

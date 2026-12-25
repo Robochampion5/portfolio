@@ -41,7 +41,6 @@ export const uniforms = {
   uRip: { value: 0 }, // phase of the slow rings on the dotted floor
   uHead: { value: 0 }, // the print heads switching on
   uPrint: { value: 0 }, // extra light on freshly printed beads, opening only
-  uFace: { value: 0 }, // the camera's angle around the current sculpture
   uDropY: { value: 2.5 }, // height of the drop in the room
   uPulse: { value: 99 }, // radius of the ring sent out when the beads arrive
   uPulseAt: { value: vec3() }, // where that ring starts
