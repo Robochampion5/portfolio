@@ -90,7 +90,7 @@
     </div>
 
     <header>
-      <a class="me link" href="#top">Adarsh Singh</a>
+      <a class="me link" href="#start">Adarsh Singh</a>
       <nav aria-label="Pages">
         <span>[ Nav ]</span>
         <ol>
@@ -113,9 +113,9 @@
 
     <div id="wheel" aria-hidden="true"></div>
 
-    <!-- Every section needs an entry with the same id in src/sections.js -->
+    <!-- Every section needs an entry with the same id in src/rooms.js -->
     <main>
-      <section id="top">
+      <section id="start">
         <div>
           <h1 class="sr">Adarsh Singh</h1>
           <p id="say">Scroll to explore &darr;</p>
@@ -225,6 +225,17 @@
         </div>
       </section>
 
+      <section id="line">
+        <div>
+          <p class="tags">
+            <span>Drying line</span>
+            <span>5 prints</span>
+          </p>
+          <h2>Hung to dry</h2>
+          <p class="say">One print for every project on this floor. Pick one to go straight to its room.</p>
+        </div>
+      </section>
+
       <section id="parknear">
         <div>
           <p class="tags">
@@ -293,7 +304,10 @@
           </p>
         </div>
       </section>
+      <!-- Behind the last room the way leads back to the first one -->
+      <div id="way-home" aria-hidden="true"></div>
     </main>
+    <div id="shutter" aria-hidden="true"></div>
 
     <footer aria-hidden="true">
       <span id="fps" hidden>Measuring speed</span>

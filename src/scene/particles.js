@@ -1,17 +1,21 @@
 // GPU particle simulation: every bead keeps its own position, speed and heat in textures, updated on the graphics card each frame.
+// The beads stand together as a sculpture in one room, then fly to the next one through the doors.
 import * as THREE from 'three';
 import { still, touch } from '../device.js';
 import { HALF } from './fluid.js';
-import { GLSL, NOZZLES, PITCH, airPlane, uniforms } from './shared.js';
+import { GLSL, NOZZLES, PITCH, airPlane, uniforms, vec3 } from './shared.js';
 import { COUNT, SIDE, randoms, ready } from './shapes.js';
+
+export const STOPS = 16; // points on the way from one room to the next
+export const SWEEPS = 6; // the robot goes across this often to print the first sculpture
+const UP = vec3(0, 1, 0);
 const SIZE = `vec2(${(HALF[0] * 2).toFixed(2)}, ${(HALF[1] * 2).toFixed(2)})`;
 
 /* where each bead belongs: every sculpture's own movement */
 const MOTION = /* glsl */ `
+  uniform vec3 uNozzle, uNozzleTo, uRoute[${STOPS}];
+  uniform vec2 uAcross;
   const float TAU = 6.2831853;
-  float sq(float x) {
-    return x * x;
-  }
   mat2 rot(float a) {
     float c = cos(a), s = sin(a);
     return mat2(c, -s, s, c);
@@ -47,7 +51,6 @@ const MOTION = /* glsl */ `
     float k = s * 1.5 + t * .50;
     return b + (cos(k) * N + sin(k) * B) * v;
   }
-  const float PITCH = ${PITCH}, REACH = ${(((NOZZLES - 1) / 2) * PITCH).toFixed(3)};
   /* beads that are not printed yet follow a script. w = how bright */
   // while you hold: ink spirals up from the pool into the drop
   vec4 rise(vec4 R, float t, float held, float top) {
@@ -94,12 +97,17 @@ const MOTION = /* glsl */ `
       r = (.03 + .10 * R.x) * (1.25 - .8 * h) * (1. + .45 * sin(h * 30. - s * 10.) * h);
     return vec4(cos(a) * r, y, sin(a) * r, (.20 + .80 * h * h) * step(.02, y));
   }
-  vec4 script(vec4 R, vec3 goal, float t, float held, float top, float s) {
+  vec4 script(vec4 R, float t, float held, float top, float s) {
     if (s < 0.) return rise(R, t, held, top);
     if (s < 1.96) return crown(R, s);
-    // then hidden inside the print head, above its place
-    vec2 hole = clamp(floor(goal.xz / PITCH + .5) * PITCH, -REACH, REACH);
-    return vec4(hole.x, 6.42, hole.y, 0.);
+    // then hidden in the nozzle of the robot
+    return vec4(uNozzle, 0.);
+  }
+  // the robot prints in sweeps, like the carriage of a printer: from the bottom up, there and back
+  float turnToPrint(vec3 p, vec4 R) {
+    float layer = clamp((p.y - .75) / 5.3, 0., .999) * ${SWEEPS.toFixed(1)} + (R.w - .5) * .22, k = max(floor(layer), 0.),
+      across = clamp(dot(p.xz, uAcross) / 5.6 + .5, 0., 1.);
+    return (k + mix(across, 1. - across, mod(k, 2.))) / ${SWEEPS.toFixed(1)} + R.x * .03;
   }
   vec3 pose(vec4 q, inout vec3 n, float stop, float t) {
     vec3 p = q.xyz;
@@ -167,11 +175,42 @@ const MOTION = /* glsl */ `
     p.y -= .3;
     return p;
   }
+  // put a sculpture on its stage. w = the way it faces
+  vec3 onStage(vec3 p, vec4 stage) {
+    p.xz = rot(stage.w) * p.xz;
+    return p + stage.xyz;
+  }
+  // a smooth line through the points of the route
+  vec3 route(float s) {
+    float x = clamp(s, 0., 1.) * ${(STOPS - 1).toFixed(1)}, i = min(floor(x), ${(STOPS - 2).toFixed(1)}), f = x - i;
+    int k = int(i);
+    vec3 a = uRoute[max(k - 1, 0)], b = uRoute[k], c = uRoute[k + 1], d = uRoute[min(k + 2, ${STOPS - 1})];
+    return .5 * (2. * b + (c - a) * f + (2. * a - 5. * b + 4. * c - d) * f * f + (3. * b - a - 3. * c + d) * f * f * f);
+  }
+  // all beads together as one drop
+  vec3 droplet(vec4 R, float y) {
+    float u = R.x * 2. - 1., a = R.z * TAU, r = .50 * pow(R.y, .3333), w = sqrt(1. - u * u);
+    vec3 p = vec3(cos(a) * w, u, sin(a) * w) * r;
+    if (p.y > 0.) p *= vec3(1. - 1.35 * p.y, 1.7, 1. - 1.35 * p.y);
+    return p + vec3(0., y, 0.);
+  }
+  // on the way: x runs from 0 to 1
+  vec3 flight(vec3 from, vec3 to, float x, vec4 R, float t) {
+    float s = x * x * (3. - 2. * x);
+    vec3 c = route(s), dir = normalize(route(s + .02) - route(s - .02) + 1e-5),
+      side = normalize(cross(dir, vec3(0., 1., 0.)) + 1e-5), up = cross(side, dir);
+    // several strands that wind around each other
+    float strand = floor(R.w * 5.), a = strand * TAU / 5. + s * 8. + t * .6, b = R.w * 5. * TAU + t * 1.7;
+    vec3 lane = (side * cos(a) * 1.05 + up * sin(a) * .55) * .72 + (side * cos(b) + up * sin(b)) * .34 * sqrt(R.y);
+    lane += curl(c * .30 + R.xyz * .8, t) * .42;
+    return mix(mix(from, c + lane, smoothstep(0., .30, x)), to, smoothstep(.74, 1., x));
+  }
 `;
 
 export function buildParticles(scene, renderer) {
   const type = renderer.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType,
     first = ready(0),
+    here = { value: new THREE.Vector4() },
     rnd = { value: randoms() };
   const store = () =>
     new THREE.WebGLRenderTarget(SIDE, SIDE, {
@@ -215,6 +254,23 @@ export function buildParticles(scene, renderer) {
     uDropY: uniforms.uDropY,
     uPrint: uniforms.uPrint,
     uFace: uniforms.uFace,
+    /* the stages it leaves and arrives at: x, floor, z, and the way the sculpture faces */
+    uStageA: { value: new THREE.Vector4() },
+    uStageB: here,
+    /* the invisible boxes around them, which can stand at another angle */
+    uBoxA: { value: new THREE.Vector4() },
+    uBoxB: { value: new THREE.Vector4() },
+    uRoute: { value: Array.from({ length: STOPS }, () => vec3()) },
+    uLong: { value: 0 }, // seconds on the way
+    uGather: { value: 0 }, // 1 while the beads come together as a drop
+    uDropV: { value: 0 }, // its speed
+    uWalker: { value: new THREE.Vector4(0, 0, 0, 0) }, // someone walking through the beads, and how much they give way
+    uJump: { value: 0 }, // 1 to start at the beginning of the route instead of on the old stage
+    /* the robot */
+    uNozzle: { value: vec3(0, 6, 0) },
+    uNozzleTo: { value: vec3(0, -1, 0) },
+    uAcross: { value: new THREE.Vector2(1, 0) }, // the direction it sweeps in
+    uSpray: { value: 0 },
   };
   const world = new THREE.Scene(),
     cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -238,8 +294,12 @@ export function buildParticles(scene, renderer) {
       layout(location = 2) out vec4 oNrm;
       uniform sampler2D tPos, tVel, tRnd, tA, tB, tNA, tNB, tFlow;
       uniform float uT, uDt, uInit, uSnap, uForm, uSince, uStopA, uStopB, uNoise, uFluid, uHold, uHit,
-        uDropY, uPrint, uFace;
+        uDropY, uPrint, uFace, uLong, uJump, uSpray, uGather, uDropV;
       uniform vec3 uRt, uUp;
+      uniform vec4 uStageA, uStageB, uBoxA, uBoxB, uWalker;
+      float sq(float x) {
+        return x * x;
+      }
     ` +
         MOTION +
         /* glsl */ `
@@ -253,28 +313,45 @@ export function buildParticles(scene, renderer) {
             qa = texelFetch(tA, id, 0), qb = texelFetch(tB, id, 0);
           vec3 p = P.xyz, v = S.xyz;
           float heat = P.w, formed = S.w;
-          // the change sweeps across the sculpture
-          float delay = .46
-            * clamp(.5 - (uStopA < .5 ? cos(qa.x) * 1.8 : uStopA > 6.5 ? trefoil(qa.x).x : qa.x) * .2,
-            0., 1.) + .24 * R.x;
+          // the change sweeps across the sculpture, and stretches out over a long way
+          float sweep = clamp(.5 - (uStopA < .5 ? cos(qa.x) * 1.8 : uStopA > 6.5 ? trefoil(qa.x).x : qa.x) * .2, 0., 1.),
+            delay = .46 * sweep + .24 * R.x + step(.01, uLong) * .50 * R.w;
           bool gone = uSince > delay;
           float stop = gone ? uStopB : uStopA;
-          vec4 q = gone ? qb : qa;
+          vec4 q = gone ? qb : qa, box = gone ? uBoxB : uBoxA;
           vec3 n = gone ? texelFetch(tNB, id, 0).xyz : texelFetch(tNA, id, 0).xyz, n2 = n;
-          vec3 goal = pose(q, n, stop, uT), was = pose(q, n2, stop, uT - uDt);
-          // printed from the top down
-          float waiting = step(uForm,
-            .004 + .98 * (.14 * R.w + .86 * clamp((6. - goal.y) / 5.3, 0., 1.))) * step(formed, .0005);
+          vec3 goal = pose(q, n, stop, uT), was = pose(q, n2, stop, uT - uDt), still_ = goal;
+          vec4 stage = gone ? uStageB : uStageA;
+          goal = onStage(goal, stage);
+          was = onStage(was, stage);
+          n.xz = rot(stage.w) * n.xz;
+          if (uGather > .5 && gone) {
+            goal = droplet(R, uDropY);
+            was = droplet(R, uDropY - uDropV * uDt);
+          }
+          // on the way through the doors
+          float way = gone && uLong > .01 ? (uSince - delay) / uLong : 1., flying = step(way, .9999);
+          if (flying > .5) {
+            vec3 n3 = vec3(0.), from = uJump > .5 ? uRoute[0] + (R.xyz - .5) : onStage(pose(qa, n3, uStopA, uT), uStageA);
+            was = flight(from, was, max(way - uDt / uLong, 0.), R, uT - uDt);
+            goal = flight(from, goal, way, R, uT);
+          }
+          if (uJump > .5 && !gone) {
+            goal = was = uRoute[0] + (R.xyz - .5);
+            if (uSince < uDt * 1.5) p = goal;
+          }
+          // not printed yet
+          float waiting = step(uForm, .002 + .97 * turnToPrint(still_, R)) * step(formed, .0005) * (1. - uGather);
           vec4 plan = vec4(0.);
           if (waiting > .5) {
-            plan = script(R, goal, uT, uHold, uDropY, uHit);
+            plan = script(R, uT, uHold, uDropY, uHit);
             goal = was = plan.xyz;
           }
           // how fast its place is moving
           vec3 pull = (goal - was) / max(uDt, .001);
-          pull *= step(length(pull), 12.);
+          pull *= step(length(pull), mix(12., 60., flying));
           // a few float off the surface
-          float drift = step(.93, R.z) * (1. - waiting) * step(q.w, 3.5);
+          float drift = step(.93, R.z) * (1. - waiting) * step(q.w, 3.5) * (1. - flying);
           goal += drift * grip(stop)
             * (n * (.03 + .42 * sq(fract(R.z * 57.))) + curl(goal * .6 + R.xyz, uT) * .16);
           if (uInit > .5) {
@@ -283,26 +360,48 @@ export function buildParticles(scene, renderer) {
             heat = 0.;
             formed = 0.;
           }
+          // the robot keeps touching up: now and then a few beads come out of the nozzle again
+          float again = fract(uT * .11 + R.x * 7.) - .11 * uDt;
+          bool fresh = uSpray > .01 && !gone && again < 0. && fract(R.w * 13.7) < .16 * uSpray && waiting < .5;
+          if (fresh) {
+            p = uNozzle;
+            v = uNozzleTo * 7.;
+          }
           vec3 d = goal - p;
-          float dist = length(d), far = smoothstep(.35, 1.7, dist) * (1. - waiting);
+          float dist = length(d), far = smoothstep(.35, 1.7, dist) * (1. - waiting) * (1. - flying);
           // steer home, each bead with its own top speed
-          vec3 want = pull + d * min(mix(7.5, 3., drift), mix(4.4, 8., R.y) / (dist + .001));
+          vec3 want = pull + d * min(mix(7.5, 3., drift), mix(mix(4.4, 8., R.y), 22., flying) / (dist + .001));
           // fly in arcs
+          vec3 off = p - box.xyz;
           want += far * uNoise * (1. - .8 * uPrint)
-            * (vec3(-p.z, 0., p.x) * 1.25 + curl(p * .55 + R.x, uT) * 2.8
+            * (vec3(-off.z, 0., off.x) * 1.25 * step(length(off.xz), 5.) + curl(p * .55 + R.x, uT) * 2.8
             + vec3(0., 1.9 * (R.z - .30), 0.));
           // the fluid carries it
-          vec3 rel = p - vec3(0., 3.1, 0.);
-          vec2 flow = texture(tFlow, vec2(dot(rel, uRt), dot(rel, uUp)) / ${SIZE} + .5).xy * uFluid;
+          vec3 rel = off - vec3(0., 3.1, 0.);
+          vec2 sheet = vec2(dot(rel, uRt), dot(rel, uUp)) / ${SIZE} + .5,
+            flow = texture(tFlow, sheet).xy * uFluid * (1. - flying) * step(abs(sheet.x - .5), .5) * step(abs(sheet.y - .5), .5);
           want += (uRt * flow.x + uUp * flow.y) * (.55 + .95 * R.x + drift) * grip(stop)
             + curl(p * 1.4, uT * 1.5) * .05 * uNoise;
+          // beads give way to someone who walks through them
+          if (uWalker.w > .01) {
+            vec3 e = p - uWalker.xyz;
+            float near = length(e);
+            want += e / (near + .01) * smoothstep(1.5, .35, near) * 9. * uWalker.w;
+          }
           v += (want - v) * (1. - exp(-uDt * mix(8., 15., R.y)));
           p += v * uDt;
-          // the invisible box: beads stop at the glass and slide along it
-          vec3 inside = clamp(p, vec3(-3., .06, -3.), vec3(3., 6.25, 3.)),
-            wall = step(1e-5, abs(p - inside));
-          p = inside;
-          v -= v * wall * 1.12;
+          // the invisible box: beads stop at the glass and slide along it. Those still on their way in may pass
+          off = p - box.xyz;
+          off.xz = rot(-box.w) * off.xz;
+          vec3 inside = clamp(off, vec3(-3., .06, -3.), vec3(3., 6.25, 3.)), wall = step(1e-5, abs(off - inside));
+          if (flying < .5 && distance(off, inside) < .25 && waiting < .5) {
+            off = inside;
+            off.xz = rot(box.w) * off.xz;
+            p = off + box.xyz;
+            v.xz = rot(-box.w) * v.xz;
+            v -= v * wall * 1.12;
+            v.xz = rot(box.w) * v.xz;
+          }
           // commits travelling up the branches
           float speed = length(v - pull);
           float spark = 0.;
@@ -312,9 +411,15 @@ export function buildParticles(scene, renderer) {
           }
           // fast beads turn cream
           heat = max(heat * exp(-uDt * 3.),
-            max(max(smoothstep(.9, 4.6, speed), spark),
+            max(max(smoothstep(.9, 4.6, speed) * mix(1., .30, flying), spark),
             .80 * smoothstep(.22, 1.0, length(flow)) * min(1., grip(stop) + .2)));
+          heat = max(heat, flying * .22 * smoothstep(0., .1, way));
           formed += (1. - waiting - formed) * (1. - exp(-uDt * 3.));
+          if (fresh) formed = .25;
+          if (uGather > .5 && gone) {
+            formed = way < 1. ? min(formed, 1. - smoothstep(.55, 1., way)) : 0.;
+            heat = max(heat, .5 * smoothstep(.5, 1., way));
+          }
           if (uSnap > .5) {
             p = goal;
             v = vec3(0.);
@@ -325,7 +430,7 @@ export function buildParticles(scene, renderer) {
           if (waiting > .5 && uSnap < .5) {
             p = plan.xyz;
             heat = plan.w;
-            v = vec3(0., -2.5, 0.);
+            v = uHit > 1.96 ? uNozzleTo * (6. + 4. * R.x) + (R.yzw - .5) * 1.8 : vec3(0., -2.5, 0.);
             formed = 0.;
           }
           oPos = vec4(p, heat);
@@ -354,6 +459,9 @@ export function buildParticles(scene, renderer) {
     uInkB: { value: new THREE.Color() },
     uPaperA: { value: new THREE.Color() },
     uPaperB: { value: new THREE.Color() },
+    /* where the light on them comes from: above, and a little from the front of the sculpture */
+    uKeyA: { value: vec3() },
+    uKeyB: { value: vec3() },
     uBeadA: { value: 1 },
     uBeadB: { value: 1 },
   };
@@ -366,7 +474,7 @@ export function buildParticles(scene, renderer) {
         /* glsl */ `
       uniform sampler2D tPos, tVel, tNrm, tRnd, tNA, tNB;
       uniform float uSz, uBeadA, uBeadB;
-      uniform vec3 uInkA, uInkB, uPaperA, uPaperB;
+      uniform vec3 uInkA, uInkB, uPaperA, uPaperB, uKeyA, uKeyB;
       varying vec3 vC;
       varying float vR;
       vec3 inks(float k, vec3 spot, vec3 paper) {
@@ -389,12 +497,13 @@ export function buildParticles(scene, renderer) {
         base = mix(base, mix(vec3(.20, .29, .52), film * vec3(.52, .56, .84), .52),
           mix(step(5.5, texelFetch(tNA, id, 0).w), step(5.5, texelFetch(tNB, id, 0).w), N.w));
         // the print head is the lamp: bright on top, dark below
-        float head = 1. / (1. + sq(max(6.5 - p.y, 0.)) * .10);
-        float top = max(dot(n, normalize(vec3(-.24, .80, .55))), 0.),
+        float head = 1. / (1. + sq(max(6.5 - max(p.y, 1.6), 0.)) * .10), night = uDark * inRound(p);
+        float top = max(dot(n, normalize(mix(uKeyA, uKeyB, N.w))), 0.),
           rim = pow(max(1. - abs(dot(n, eye)), 0.), 3.);
         vec3 c = base * (.022 + 1.55 * head * (.08 + .92 * top * top))
           + mix(base, vec3(1., .40, .12), .7) * rim * max(-n.y + .25, 0.) * .06;
-        c *= .70 + .55 * R.y;
+        c *= (.70 + .55 * R.y) * (1. - .90 * night);
+        c += base * torchOn(p, n) * .8 * night;
         float h = smoothstep(R.x * .72, R.x * .72 + .28, P.w);
         h *= step(.56, fract(R.w * 31.7));
         // some of the fast beads turn a matte cream, each at its own moment
@@ -413,6 +522,10 @@ export function buildParticles(scene, renderer) {
         gl_Position = projectionMatrix * mv;
         float r = .0165 * (.74 + .52 * R.y) * mix(uBeadA, uBeadB, N.w)
           * mix(.62, 1., max(formed, wait * .7)) * mix(1., .70, step(.93, R.z) * step(.7, grow)) * grow;
+        // under water
+        float deep = (uWater - p.y) * inWell(p);
+        if (deep > 0.) vC = vC * exp(-deep * vec3(2.1, .9, .5)) + inkAt(p.xz) * .05 * (1. - exp(-deep * 2.));
+        vC = mix(vC, fogCol(p), fogAmt(p) * .7);
         if (wait > .5 && P.w < .004) gl_Position = vec4(0., 0., 9., 1.);
         gl_PointSize = clamp(uSz * r / -mv.z, 1., 22.);
         vR = smoothstep(2., 4., gl_PointSize);
@@ -454,6 +567,11 @@ export function buildParticles(scene, renderer) {
       E.push(e);
     }
   }
+  const shower = {
+    uRainAt: { value: vec3() }, // the stage it falls on
+    uRain: { value: 0 }, // how hard
+    uRainWide: { value: 1 }, // over how much ground
+  };
   const rg = new THREE.BufferGeometry();
   rg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 6), 3));
   rg.setAttribute('drop', new THREE.Float32BufferAttribute(D, 4));
@@ -461,7 +579,7 @@ export function buildParticles(scene, renderer) {
   const rain = new THREE.LineSegments(
     rg,
     new THREE.ShaderMaterial({
-      uniforms: { ...uniforms, ...airPlane, tFlow: s.tFlow, uFluid: s.uFluid, uForm: s.uForm },
+      uniforms: { ...uniforms, ...airPlane, tFlow: s.tFlow, uFluid: s.uFluid, ...shower },
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -472,16 +590,21 @@ export function buildParticles(scene, renderer) {
       attribute float end;
       uniform sampler2D tFlow;
       uniform vec3 uRt, uUp;
-      uniform float uFluid, uForm;
+      uniform vec3 uRainAt;
+      uniform float uFluid, uRain, uRainWide;
       varying float k;
+      varying vec3 vP;
       void main() {
         float f = fract(drop.z + uT * (.30 + .20 * drop.w));
-        vec3 p = vec3(drop.x, max(6.5 - 6.46 * f * f + end * (.03 + .17 * f), .04), drop.y),
-          rel = p - vec3(0., 3.1, 0.);
+        // fall from the head down to the stage, or onto the water
+        float low = max(uRainAt.y, uWater * inWell(uRainAt) + uRainAt.y * (1. - inWell(uRainAt))), fall = 6.5 - low;
+        vec3 p = vec3(uRainAt.x + drop.x * uRainWide, max(6.5 - fall * f * f + end * (.03 + .17 * f * uRainWide), low + .04), uRainAt.z + drop.y * uRainWide),
+          rel = p - uRainAt - vec3(0., 3.1, 0.);
         vec2 flow = texture2D(tFlow, vec2(dot(rel, uRt), dot(rel, uUp)) / ${SIZE} + .5).xy * uFluid;
         p += (uRt * flow.x + uUp * flow.y) * .13;
         k = (1. - end) * (.10 + .42 * step(.86, drop.w) + .25 * min(length(flow) * .25, 1.))
-          * smoothstep(0., .06, f) * smoothstep(.2, .7, uForm);
+          * smoothstep(0., .06, f) * uRain;
+        vP = p;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }
     `,
@@ -489,8 +612,9 @@ export function buildParticles(scene, renderer) {
         GLSL +
         /* glsl */ `
       varying float k;
+      varying vec3 vP;
       void main() {
-        gl_FragColor = vec4(mix(vec3(.55, .72, 1.), uInk, .35) * k * .55, 1.);
+        gl_FragColor = vec4(mix(vec3(.55, .72, 1.), inkAt(vP.xz) * 5., .35) * k * .55, 1.);
       }
     `,
     }),
@@ -498,21 +622,58 @@ export function buildParticles(scene, renderer) {
   rain.frustumCulled = false;
   scene.add(rain);
 
+  /* the same beads again, seen from the torch, so that they throw a shadow */
+  const shade = new THREE.Points(
+    g,
+    new THREE.ShaderMaterial({
+      uniforms: { tPos: u.tPos },
+      vertexShader: /* glsl */ `
+        uniform sampler2D tPos;
+        void main() {
+          vec4 v = viewMatrix * vec4(texelFetch(tPos, ivec2(gl_VertexID % ${SIDE}, gl_VertexID / ${SIDE}), 0).xyz, 1.);
+          gl_Position = projectionMatrix * v;
+          gl_PointSize = clamp(${touch ? 26 : 44}. / -v.z, 2., 7.);
+        }
+      `,
+      fragmentShader: 'void main() { gl_FragColor = vec4(1.); }',
+    }),
+  );
+  shade.frustumCulled = false;
+
   let shown = 0;
+  const put = ({ stage, front, turn, light }) => {
+    s.uStageB.value.set(...stage, front);
+    s.uBoxB.value.set(...stage, turn);
+    u.uKeyB.value.set(-0.24, 0.8, 0.55).applyAxisAngle(UP, light);
+  };
   return {
     points,
     rain,
+    shower,
+    shade,
     u,
     sim: s,
-    /* the look of the very first sculpture */
-    start(look) {
+    /* every second bead is enough for the reflection */
+    half(on) {
+      g.setDrawRange(0, on ? COUNT / 2 : Infinity);
+      u.uSz.value *= on ? 1.3 : 1 / 1.3;
+    },
+    get busy() {
+      return s.uSince.value < s.uLong.value * 0.9 + 0.7;
+    },
+    /* the very first sculpture. place: { stage: [x, floor, z], front, turn, light }, angles in radians */
+    start(look, place) {
       this.dress(look);
+      put(place);
+      s.uStageA.value.copy(s.uStageB.value);
+      s.uBoxA.value.copy(s.uBoxB.value);
+      u.uKeyA.value.copy(u.uKeyB.value);
       u.uInkA.value.copy(look.ink);
       u.uPaperA.value.copy(look.paper);
       u.uBeadA.value = u.uBeadB.value;
     },
-    /* send the beads to another sculpture; returns false until it has been prepared */
-    show(i, look) {
+    /* send the beads to another sculpture; returns false until it has been prepared. way: { points, seconds, jump } */
+    show(i, look, place, way) {
       const d = ready(i);
       if (!d) return false;
       tex.tA.value = tex.tB.value;
@@ -522,6 +683,13 @@ export function buildParticles(scene, renderer) {
       s.uStopA.value = shown;
       s.uStopB.value = shown = i;
       s.uSince.value = 0;
+      s.uStageA.value.copy(s.uStageB.value);
+      s.uBoxA.value.copy(s.uBoxB.value);
+      u.uKeyA.value.copy(u.uKeyB.value);
+      put(place);
+      s.uLong.value = still ? 0 : way.seconds;
+      s.uJump.value = way.jump ? 1 : 0;
+      way.points.forEach((p, k) => s.uRoute.value[k].copy(p));
       u.uInkA.value.copy(u.uInkB.value);
       u.uPaperA.value.copy(u.uPaperB.value);
       u.uBeadA.value = u.uBeadB.value;
