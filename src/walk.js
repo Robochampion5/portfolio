@@ -1,7 +1,8 @@
-// Walking: W A S D or the arrow keys. Walls stop you, low steps do not, and in deep water you swim where you look.
+// Walking: W A S D or the arrow keys. Walls and sculptures stop you, low steps do not, and in deep water you swim where you look.
 import { still } from './device.js';
 import { GATES } from './flood.js';
-import { clamp, ease, TANK, uniforms } from './scene/shared.js';
+import { rooms } from './rooms.js';
+import { clamp, ease, ROUND, TANK, uniforms } from './scene/shared.js';
 
 const EYE = 1.65; // metres from the floor
 const BODY = 0.42; // radius of the visitor
@@ -10,6 +11,7 @@ const PACE = 3.3; // metres per second
 const HURRY = 1.75;
 const TURN = 1.75; // radians per second
 const AFLOAT = 1.35; // metres of water that lift you off your feet
+const rad = Math.PI / 180;
 
 const KEYS = {
   w: 'forward',
@@ -23,6 +25,64 @@ const KEYS = {
 };
 export const isWalkingKey = (e) =>
   !e.metaKey && !e.ctrlKey && !e.altKey && KEYS[e.key.toLowerCase()] !== undefined;
+
+/*
+  Where nobody can go: the invisible boxes that hold the beads, the robot, the city, and the prints on the line.
+    box   x, z, half its width, and its turn
+    disc  x, z, radius
+    ring  x, z, from and to in metres, and the angles between which it is closed
+  height: from and to, when it is not closed all the way up
+*/
+const SPACES = [
+  ...rooms
+    .filter(({ shape }) => shape !== null)
+    .map(({ id, stage: [x, , z] }) =>
+      id === 'about'
+        ? { id, disc: [x, z, 3.5] }
+        : { id, box: [x, z, 3.05, id === 'parknear' ? 17 * rad : 0] },
+    ),
+  { disc: [5, -2.9, 1.2] },
+  { ring: [ROUND.x, ROUND.z, 0, 6.85, 15.5, 344.5] },
+  { ring: [9, 2.2, 21.75, 23.4, -25, 25] },
+];
+
+/* the way out of a space, for a body at x, z: [x, z] in metres, or null when they do not touch */
+function outOf({ box, disc, ring }, x, z) {
+  if (box) {
+    const [cx, cz, half, turn] = box;
+    const [c, s, dx, dz] = [Math.cos(turn), Math.sin(turn), x - cx, z - cz];
+    const [u, w] = [dx * c - dz * s, dx * s + dz * c];
+    const [ou, ow] = [u - clamp(u, -half, half), w - clamp(w, -half, half)];
+    const far = Math.hypot(ou, ow);
+    if (far >= BODY) return null;
+    let push;
+    if (far > 1e-6) push = [(ou / far) * (BODY - far), (ow / far) * (BODY - far)];
+    else if (half - Math.abs(u) < half - Math.abs(w)) push = [Math.sign(u) * (half - Math.abs(u) + BODY), 0];
+    else push = [0, (Math.sign(w) || 1) * (half - Math.abs(w) + BODY)];
+    return [push[0] * c + push[1] * s, -push[0] * s + push[1] * c];
+  }
+  const [cx, cz, ...rest] = disc ?? ring;
+  const [dx, dz] = [x - cx, z - cz];
+  const far = Math.hypot(dx, dz) || 1e-6;
+  if (disc) return far < rest[0] + BODY ? [dx, dz].map((v) => (v / far) * (rest[0] + BODY - far)) : null;
+  const [from, to, first, last] = rest;
+  if (far <= from - BODY || far >= to + BODY) return null;
+  const middle = (first + last) / 2;
+  const half = ((last - first) / 2) * rad;
+  const angle = Math.atan2(dz, dx) - middle * rad;
+  const off = Math.atan2(Math.sin(angle), Math.cos(angle)); // from the middle of the closed part
+  const beside = (Math.abs(off) - half) * far; // metres past its end
+  if (beside >= BODY) return null;
+  const [inwards, outwards] = [far - from + BODY, to + BODY - far];
+  const along = BODY - beside;
+  if (along < Math.min(inwards, outwards)) {
+    const side = Math.sign(off) || 1;
+    return [(-dz / far) * side * along, (dx / far) * side * along];
+  }
+  return inwards < outwards
+    ? [(-dx / far) * inwards, (-dz / far) * inwards]
+    : [(dx / far) * outwards, (dz / far) * outwards];
+}
 
 export function createWalk(boxes) {
   const all = boxes.map(([cx, cz, hx, hz, y0, y1, yaw, , , , , , solid]) => ({
@@ -70,6 +130,7 @@ export function createWalk(boxes) {
     lost: 0,
     going: [0, 0], // metres per second, east and south
   };
+  const touched = { x: 0, z: 0, hard: 0 }; // the last invisible wall you walked into
 
   /* the ground under a point: the highest top you could step onto from a height */
   function ground(x, z, feet) {
@@ -105,9 +166,20 @@ export function createWalk(boxes) {
     me.x += ou * b.c + ow * b.s;
     me.z += -ou * b.s + ow * b.c;
   }
-  /* and out of everything it touches */
-  function collide() {
+  /* and out of everything it touches. most: metres that a sculpture may push you at once */
+  function collide(most) {
     for (let round = 0; round < 3; round++) {
+      for (const space of SPACES) {
+        /* the car floats: you can swim below it */
+        if (space.id === 'will-it-sink' && me.base + 1.9 < uniforms.uWater.value - 0.6) continue;
+        const push = outOf(space, me.x, me.z);
+        if (!push) continue;
+        const far = Math.hypot(...push);
+        const k = Math.min(1, most / far);
+        Object.assign(touched, { x: me.x, z: me.z, hard: 1 });
+        me.x += push[0] * k;
+        me.z += push[1] * k;
+      }
       all.forEach(leave);
       if (walk.gate < 0.8) gates.forEach(leave);
     }
@@ -116,6 +188,7 @@ export function createWalk(boxes) {
   const walk = {
     me,
     held,
+    touched,
     gate: 1, // how far the glass doors are open
     /* start from wherever the camera is */
     start({ eye, yaw, pitch }) {
@@ -126,7 +199,7 @@ export function createWalk(boxes) {
         me.base = me.feet = Math.max(me.base, eye.y - EYE);
       me.eye = eye.y - me.feet;
       me.speed = me.spin = me.rise = 0;
-      collide();
+      collide(99);
     },
     stop() {
       me.on = false;
@@ -163,13 +236,14 @@ export function createWalk(boxes) {
 
       const [bx, bz] = [me.x, me.z];
       const along = me.swims ? Math.cos(me.pitch) : 1;
+      touched.hard = Math.max(0, touched.hard - dt * 3);
       /* short steps, so that nobody runs through a thin wall */
       const parts = Math.ceil((Math.abs(me.speed) * dt) / 0.2) || 1;
       for (let i = 0; i < parts; i++) {
         const [x, z] = [me.x, me.z];
         me.x -= (Math.sin(me.yaw) * me.speed * along * dt) / parts;
         me.z -= (Math.cos(me.yaw) * me.speed * along * dt) / parts;
-        collide();
+        collide((5 * dt) / parts + 0.02);
         const floor = ground(me.x, me.z, me.base);
         if (me.swims) me.base = Math.max(me.base, floor);
         /* too deep to step down, or nothing to stand on */

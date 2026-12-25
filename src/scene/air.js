@@ -226,7 +226,9 @@ function buildGlass(scene) {
         varying vec3 w, l, n;
         void main() {
           vec2 p = abs(n.x) > .5 ? l.zy : abs(n.y) > .5 ? l.xz : l.xy;
-          float near = exp(-sq(distance(l, uTouch) / 1.15)), dots = smoothstep(.20, .13, length(fract(p / .125) - .5));
+          // close up the dots are smaller, and fewer of them light up
+          float close = smoothstep(2.6, 1.3, distance(w, cameraPosition)), near = exp(-sq(distance(l, uTouch) / mix(1.15, .19, close))),
+            dots = mix(smoothstep(.20, .13, length(fract(p / .125) - .5)), smoothstep(.20, .13, length(fract(p / .0083) - .5)) * .7, close);
           vec3 e = vec3(3., 3.1, 3.) - abs(l - vec3(0., 3.15, 0.));
           float edge = 1. - smoothstep(.0, .03, min(max(e.x, e.y), min(max(e.y, e.z), max(e.x, e.z))));
           gl_FragColor = vec4(mix(vec3(.45, .62, 1.), inkAt(w.xz) * 5., .4) * uPress * near * (dots * .34 + edge * .5 + .02), 1.);

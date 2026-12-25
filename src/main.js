@@ -516,7 +516,17 @@ function pressBox(dt) {
     .applyAxisAngle(aside.set(0, 1, 0), -turn);
   const out = Math.max(Math.abs(touched.x), Math.abs(touched.z));
   const nearWall = smooth(1.6, 2.9, out) * (1 - smooth(4.2, 5.6, out));
-  const push = particles.busy ? 0 : Math.min(1, Math.hypot(air.vx, air.vy) / 7) * nearWall * director.form;
+  let push = particles.busy ? 0 : Math.min(1, Math.hypot(air.vx, air.vy) / 7) * nearWall * director.form;
+
+  /* and where a visitor walks into it */
+  const { x, z, hard } = walk.touched;
+  const bump = walk.me.on && director.form && !particles.busy ? hard * 0.9 : 0;
+  if (bump > push) {
+    push = bump;
+    const [sx, , sz] = rooms[director.shown].stage;
+    touched.set(x - sx, 1.5, z - sz).applyAxisAngle(aside.set(0, 1, 0), -turn);
+    if (Math.max(Math.abs(touched.x), Math.abs(touched.z)) > 3.8) push = 0; // it was something else
+  }
 
   const { press, glass, touchAt } = box;
   if (push > press.value) press.value = lerp(press.value, push, Math.min(1, dt * 12));

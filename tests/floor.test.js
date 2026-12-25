@@ -77,6 +77,40 @@ test('on foot you can go round the whole floor, through every room', () => {
   assert.equal(seen.size, rooms.length);
 });
 
+/* metres from the middle of a sculpture to the nearest side of its invisible box, for someone at x, z */
+function awayFrom({ id, stage }, x, z) {
+  const [dx, dz] = [x - stage[0], z - stage[2]];
+  if (id === 'about') return Math.hypot(dx, dz) - 3.5;
+  const turn = id === 'parknear' ? (17 * Math.PI) / 180 : 0;
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const [u, w] = [Math.abs(dx * c - dz * s) - 3.05, Math.abs(dx * s + dz * c) - 3.05];
+  return u < 0 && w < 0 ? Math.max(u, w) : Math.hypot(Math.max(u, 0), Math.max(w, 0));
+}
+
+test('nobody can walk into a sculpture, or through the robot', () => {
+  const walk = createWalk(floor.boxes);
+  for (const room of rooms.filter(({ shape }) => shape !== null)) {
+    for (let k = 0; k < 16; k++) {
+      /* straight at it, from everywhere around it */
+      const angle = (k / 16) * 2 * Math.PI;
+      const [x, z] = [room.stage[0] + 4.9 * Math.cos(angle), room.stage[2] + 4.9 * Math.sin(angle)];
+      walk.start({ eye: { x, y: 1.7, z }, yaw: 0, pitch: 0 });
+      walk.held.add('forward');
+      for (let i = 0; i < 240; i++) {
+        walk.me.yaw = Math.atan2(walk.me.x - room.stage[0], walk.me.z - room.stage[2]);
+        walk.step(i % 9 ? 1 / 60 : 1 / 20);
+        if (i > 30)
+          assert.ok(
+            awayFrom(room, walk.me.x, walk.me.z) > 0.38,
+            `${room.id} from ${angle.toFixed(1)}: ${awayFrom(room, walk.me.x, walk.me.z).toFixed(2)} m`,
+          );
+        assert.ok(Math.hypot(walk.me.x - 5, walk.me.z + 2.9) > 1.4, 'inside the robot');
+      }
+      walk.held.clear();
+    }
+  }
+});
+
 test('however you walk, you stay inside and on your feet', () => {
   const walk = createWalk(floor.boxes);
   let seed = 7;
