@@ -54,6 +54,8 @@ export const uniforms = {
   uSky: { value: new THREE.Color() }, // daylight or moonlight, by the clock in Bangalore
   uLamp: { value: new THREE.Color(1, 0.385, 0.105) },
 
+  uEyes: { value: 0 }, // 1 once your eyes are used to the dark, because you walk around in it
+
   uSwarm: { value: new THREE.Vector4(0, 0, 0, 0) }, // the beads on their way: where they are, and how much light they give
   uSwarmInk: { value: new THREE.Color() },
 
@@ -84,7 +86,7 @@ const v = (n) => n.toFixed(2);
 
 export const GLSL = /* glsl */ `
   uniform float uT, uWave, uPulse, uFlash, uLight, uWire, uFog, uDraw, uVoid, uHold, uHit, uRip, uHead, uPrint, uDark,
-    uTorch, uWater, uArm, uPool, uDamp, uStirred, uDive;
+    uTorch, uWater, uArm, uPool, uDamp, uStirred, uDive, uEyes;
   uniform vec3 uSky, uLamp, uTorchAt, uTorchTo, uPulseAt, uSwarmInk, uInks[9];
   uniform vec4 uSwarm, uSpill;
   uniform mat4 uTorchView, uArmView;

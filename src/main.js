@@ -415,6 +415,7 @@ function inside(index, before, after) {
 
 function updateLight(dt) {
   skyLight(uniforms.uSky.value);
+  uniforms.uEyes.value = ease(uniforms.uEyes.value, walk.me.on ? 1 : 0, 1.6, dt);
 
   /* lights out in the round room, one bank of lamps after the other. They come back when you leave */
   const goal = inside(ABOUT, 0.42, 0.36);

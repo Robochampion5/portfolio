@@ -173,7 +173,13 @@ const FRAGMENT =
     vec3 A = (uSky * S + uLamp * L) * out_, ink = inkAt(vW.xz + vN.xz * 1.7);
     float gone = passed(vW), early = step(uWave, 95.), on = mix(1., smoothstep(0., .8, gone), early),
       lu = dot(A, vec3(.3, .6, .1));
-    vec3 E = mix(vec3(.2), A * .54 * lu / (lu + .66) * on, uLight) + ink * G * mix(.3, 1., on) * uLight * mix(.30, 1., out_);
+    // dark corners stay dark on the ride. On foot the eyes get used to them
+    vec3 E = mix(vec3(.2), A * .54 * (lu + .13 * uEyes) / (lu + .66) * on, uLight) + ink * G * mix(.3, 1., on) * uLight * mix(.30, 1., out_);
+    if (uEyes > .01) {
+      vec3 near = cameraPosition - vW;
+      float q = dot(near, near);
+      E += vec3(.85, .95, 1.15) * uEyes * out_ * .021 * (.4 + .6 * max(dot(vN, near) / sqrt(q), 0.)) / (1. + q * .05);
+    }
     vec3 beam = torchOn(vW, vN);
     E += beam + swarmOn(vW, vN);
 
