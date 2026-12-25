@@ -417,10 +417,12 @@ function updateLight(dt) {
     if (pointer.used && (!touch || performance.now() - pointer.moved < 3500)) spot.set(pointer.x, pointer.y);
     else spot.set(Math.sin(time * 0.43) * 0.5 + 0.16, Math.sin(time * 0.61 + 1) * 0.34 + 0.08);
     ray.setFromCamera(spot, camera);
+    /* held to the side, so that you can see the shadows. Closer when you walk, or it could end up inside a wall */
+    const arm = walk.me.on ? 0.3 : 1;
     const from = hit
       .copy(camera.position)
-      .addScaledVector(airPlane.uRt.value, 0.85)
-      .addScaledVector(airPlane.uUp.value, -0.5);
+      .addScaledVector(airPlane.uRt.value, 0.85 * arm)
+      .addScaledVector(airPlane.uUp.value, -0.5 * arm);
     torch.step(from, ray.ray.at(11, aside), on, dt);
   }
 

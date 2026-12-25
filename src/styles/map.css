@@ -141,7 +141,7 @@
   bottom: var(--gap);
   z-index: 3;
   display: block;
-  width: clamp(220px, 23vw, 330px);
+  width: clamp(256px, 23vw, 330px);
   text-align: left;
   opacity: 0;
   visibility: hidden;
@@ -167,6 +167,7 @@
 }
 #map .bar {
   display: flex;
+  white-space: nowrap;
   justify-content: space-between;
   color: var(--dim);
 }

@@ -147,7 +147,7 @@ export const GLSL = /* glsl */ `
     if (beam < .003) return vec3(0.);
     float face = dot(n, n) < .1 ? .6 : max(dot(n, -d), 0.);
     vec3 warm = mix(vec3(1., .93, .80), vec3(1., .74, .46), smoothstep(.72, 1., off));
-    return warm * beam * face * uTorch * 26. / (6. + far * far * .55) * mix(1., torchShade(w), step(off, 1.3));
+    return warm * beam * face * uTorch * 26. / (10. + far * far * .51) * mix(1., torchShade(w), step(off, 1.3));
   }
 
   /* ---------- the beads light up the walls they fly past ---------- */
