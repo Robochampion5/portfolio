@@ -160,6 +160,11 @@ section {
   height: auto;
 }
 
+/* over something in the room that can be clicked */
+.pointing {
+  cursor: pointer;
+}
+
 /* a blink, for a jump to a room far away */
 #shutter {
   position: fixed;
