@@ -43,10 +43,16 @@ The daylight follows the clock in Bangalore. Add `?time=18:10` to the address to
 | <kbd>W A S D</kbd> or arrows | Walk. Scroll again to carry on with the ride |
 | Look up or down under water  | Swim that way                                |
 | <kbd>Shift</kbd>             | Hurry                                        |
+| Click, while you walk        | Look around with the mouse, like in a game   |
 | Drag                         | Look around while you walk                   |
 | <kbd>M</kbd>                 | Floor plan. Click a room to go there         |
 | <kbd>E</kbd>                 | At the table: read my resume                 |
 | <kbd>F</kbd>                 | Frames per second, and how sharp the picture |
+
+After that click the cursor is a dot in the middle of the screen, and moving the mouse turns you. <kbd>A</kbd> and
+<kbd>D</kbd> then step sideways, a click goes where the dot is, and <kbd>E</kbd> presses the first button of the room
+you are in. <kbd>Esc</kbd> brings the cursor back. The floor plan and the resume do that as well, for as long as they are
+open.
 
 ## Run it
 
@@ -73,6 +79,8 @@ src/
   director.js            which room is on: words, flying beads, light, the second drop
   ride.js                the camera's way through all rooms, worked out from the plan
   walk.js                walking and swimming: walls, steps, and the space around each sculpture
+  look.js                looking around with the mouse, and when the cursor has to come back
+  sight.js               whether you can see something, or a wall is in between
   facing.js              how a sculpture turns to follow you
   flood.js               the stepwell as a tank: when it fills, when its doors open
   exits.js               the ways out of every room: where they are, and where they lead
@@ -94,7 +102,7 @@ src/
     posters.js           cloth prints on the line. poster-art.js draws them
     resume.js            the sheet on the table, its shadow, and the sign above the lamp
     fluid.js, post.js    air that the pointer stirs; bloom and colour grade
-  ui/                    index and mini map, reading the resume, scroll wheel, labels, readouts
+  ui/                    index and mini map, reading the resume, scroll wheel, labels, readouts, the dot
 tests/                   rides, walks and swims through the building; made-up slow machines
 tools/
   bake/                  the building itself, and the path tracer that computes its light
