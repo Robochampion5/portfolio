@@ -345,6 +345,7 @@ export async function buildRobot() {
   let spark = 0;
   let busy = 0; // how much it follows the pointer
   let first = true;
+  let odd = true;
 
   /* stand in front of a point on the sculpture: across from -1 to 1, height in metres */
   function face(across, height, distance) {
@@ -513,7 +514,8 @@ export async function buildRobot() {
       P[1].copy(sway[0]);
       P[2].copy(sway[1]);
 
-      /* its shadow from the skylight */
+      /* its shadow from the skylight. It is so soft that every other frame is enough */
+      if ((odd = !odd)) return;
       shadows.overrideMaterial = flat;
       const parent = group.parent;
       shadows.add(group);

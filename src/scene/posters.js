@@ -223,6 +223,19 @@ export function buildPosters(scene, renderer) {
   const wind = vec3();
   let owed = 0;
 
+  /* a ball around the whole line */
+  const frustum = new THREE.Frustum();
+  const view = new THREE.Matrix4();
+  const all = {
+    ball: new THREE.Sphere(vec3(BOW.x + BOW.radius - 1, 2.5, BOW.z), 10.5),
+    intersectsFrustum(camera) {
+      frustum.setFromProjectionMatrix(
+        view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      );
+      return frustum.intersectsSphere(all.ball);
+    },
+  };
+
   function blow(sheet, time, eye, passing) {
     const { now, before, loose, links, face, middle, lift, phase } = sheet;
     /* the draught in the room: slow, and different for every print */
@@ -328,9 +341,11 @@ export function buildPosters(scene, renderer) {
     meshes: [prints, pegs],
     under: null, // the room of the print under the pointer
     step(dt, { time, camera, ray, active, visible }) {
+      /* they rest while nobody can see them */
+      const seen = visible && all.intersectsFrustum(camera);
       prints.visible = pegs.visible = visible;
       posters.under = null;
-      if (!visible) {
+      if (!seen) {
         eyeBefore.set(NaN, NaN, NaN);
         return;
       }
