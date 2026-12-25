@@ -1,0 +1,84 @@
+/* Looking around with the mouse, while you walk */
+
+/* a click hides the cursor. Nobody would guess that */
+#hint {
+  position: fixed;
+  bottom: calc(var(--gap) + 2vh);
+  left: 50%;
+  z-index: 3;
+  background: #07090cd9;
+  opacity: 0;
+  visibility: hidden;
+  translate: -50% 8px;
+  transition:
+    opacity 0.4s,
+    visibility 0.4s,
+    translate 0.4s,
+    color 0.18s,
+    background-color 0.18s;
+}
+#hint.on {
+  opacity: 1;
+  visibility: visible;
+  translate: -50% 0;
+}
+/* on a narrow window there may be words in the way */
+@media (max-width: 1240px) {
+  body:has(section:not(#start) > .on) #hint {
+    top: 30vh;
+    bottom: auto;
+  }
+}
+
+/* it stands in for the cursor: a bead, right in the middle */
+#dot {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px #0207;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+/* a ring around it, over something that can be clicked */
+#dot::after {
+  content: '';
+  position: absolute;
+  inset: -11px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  opacity: 0;
+  scale: 0.3;
+  transition:
+    opacity 0.2s,
+    scale 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.looking #dot {
+  opacity: 1;
+}
+.looking.pointing #dot::after {
+  opacity: 1;
+  scale: 1;
+}
+
+/* what needs a cursor steps back for as long as there is none */
+.looking :is(header, #wheel) {
+  opacity: 0.4;
+  transition-duration: 0.4s;
+}
+/* and the first button in a room can be pressed with a key */
+.looking .go .btn:first-child::before {
+  content: 'E';
+  min-width: 2em;
+  margin: -2px 10px -2px -6px;
+  padding: 2px 5px;
+  border: 1px dashed #ffffff4d;
+  color: var(--mid);
+  text-align: center;
+}

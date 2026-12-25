@@ -343,7 +343,7 @@
       </span>
       <span class="plan"></span>
       <span class="bar">
-        <span>Drag: look</span>
+        <span class="how">Drag: look</span>
         <span>Shift: run</span>
         <span>Scroll: ride</span>
       </span>
@@ -411,10 +411,14 @@
       </ol>
       <div class="model"></div>
       <p>
-        Scroll to ride through &middot; W A S D or arrows to walk &middot; Drag to look around &middot; Shift
-        to hurry &middot; M for this plan
+        Scroll to ride through &middot; W A S D or arrows to walk &middot; Click to look with the mouse
+        &middot; Shift to hurry &middot; M for this plan
       </p>
     </dialog>
+
+    <!-- looking around with the mouse: how it starts, and what stands in for the cursor -->
+    <button id="hint" class="btn" tabindex="-1">Click to look with the mouse</button>
+    <i id="dot" aria-hidden="true"></i>
 
     <!-- my resume, up from the table. src/ui/resume.js puts the page in -->
     <button id="pick" tabindex="-1">

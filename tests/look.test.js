@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 globalThis.matchMedia = () => ({ matches: false });
+const { createLook } = await import('../src/look.js');
 const { rooms } = await import('../src/rooms.js');
 const { createWalk } = await import('../src/walk.js');
 
@@ -107,4 +108,200 @@ test('stepping sideways gets you neither into a sculpture nor through a wall', (
       walk.held.clear();
     }
   }
+});
+
+/* a page that hides the cursor a moment after it was asked to, and shows it again on Escape, like a browser */
+function visit({ refuses = false, walking = true } = {}) {
+  const page = new EventTarget();
+  const tell = (name) => page.dispatchEvent(new Event(name));
+  const hide = (canvas) =>
+    setTimeout(() => {
+      if (page.pointerLockElement === canvas) return;
+      page.pointerLockElement = canvas;
+      tell('pointerlockchange');
+    });
+  page.pointerLockElement = null;
+  page.exitPointerLock = () => hide(null);
+  const canvas = {
+    async requestPointerLock() {
+      if (!refuses) return hide(canvas);
+      tell('pointerlockerror');
+      throw new DOMException('not here', 'SecurityError');
+    },
+  };
+  const walk = visitor({ looks: false });
+  if (!walking) walk.stop();
+  const pointer = { x: 0.6, y: -0.2, slowX: 0.6, slowY: -0.2 };
+  const pose = { yaw: walk.me.yaw - 0.1, pitch: walk.me.pitch - 0.02 }; // the view leans towards the cursor
+  const open = { plan: false };
+  let ms = 1000;
+  const look = createLook({ page, canvas, walk, pointer, pose, busy: () => open.plan, now: () => ms });
+  return {
+    ...{ walk, look, pointer, pose, open, escape: page.exitPointerLock },
+    hidden: () => page.pointerLockElement === canvas,
+    /* a few frames */
+    async wait(seconds = 0.1) {
+      for (let i = 0; i < seconds * 60; i++) {
+        look.step(1 / 60);
+        if (walk.me.on) walk.step(1 / 60);
+        ms += 1000 / 60;
+        if (i % 3 === 0) await new Promise((done) => setTimeout(done));
+      }
+      await new Promise((done) => setTimeout(done, 2));
+    },
+  };
+}
+const moved = (x, y) => ({ movementX: x, movementY: y });
+
+test('a click on foot hides the cursor, and the view does not move by itself', async () => {
+  const { look, walk, pointer, pose, hidden, wait } = visit();
+  const seen = [pose.yaw, pose.pitch];
+  look.start();
+  await wait();
+  assert.ok(hidden() && look.on && walk.me.looks);
+  near(walk.me.yaw, seen[0], 1e-9, 'the way you look');
+  near(walk.me.pitch, seen[1], 1e-9, 'and how high');
+  assert.deepEqual(pointer, { x: 0, y: 0, slowX: 0, slowY: 0 }, 'it aims from the middle of the screen');
+});
+
+test('the mouse to the right turns you right, away from you is up, and you can turn all the way round', async () => {
+  const { look, walk, wait } = visit();
+  look.start();
+  await wait();
+  const { yaw, pitch } = walk.me;
+  for (let i = 0; i < 10; i++) look.move(moved(30, -10));
+  await wait(0.2);
+  assert.ok(walk.me.yaw < yaw - 0.4 && walk.me.yaw > yaw - 1, `turned by ${(yaw - walk.me.yaw).toFixed(2)}`);
+  assert.ok(walk.me.pitch > pitch + 0.1, `up by ${(walk.me.pitch - pitch).toFixed(2)}`);
+  for (let i = 0; i < 100; i++) look.move(moved(30, 0));
+  await wait(0.2);
+  assert.ok(walk.me.yaw < yaw - 2 * Math.PI, 'round and round');
+});
+
+test('a jump that no hand can make is ignored', async () => {
+  const { look, walk, wait } = visit();
+  look.start();
+  await wait();
+  const { yaw } = walk.me;
+  look.move(moved(-1800, 40));
+  await wait(0.2);
+  near(walk.me.yaw, yaw, 1e-9, 'turned');
+});
+
+test('Escape gives the cursor back, and you are still on foot', async () => {
+  const { look, walk, hidden, escape, wait } = visit();
+  look.start();
+  await wait();
+  assert.ok(look.on);
+  escape();
+  await wait();
+  assert.ok(!hidden() && !look.on && !walk.me.looks && walk.me.on);
+  await wait(3);
+  assert.ok(!look.on, 'it does not come back by itself');
+  look.start();
+  await wait();
+  assert.ok(look.on, 'but with a click');
+});
+
+test('the same Escape does not also end the walk, in browsers that pass it on to the page', async () => {
+  const { look, escape, wait } = visit();
+  assert.ok(!look.escape(), 'nothing is hidden, so Escape ends the walk');
+  look.start();
+  await wait();
+  escape();
+  await wait(0.05);
+  assert.ok(look.escape(), 'right after the browser has shown the cursor');
+  await wait(0.6);
+  assert.ok(!look.escape(), 'the next one ends the walk');
+});
+
+test('Escape works too if the browser leaves it to the page', async () => {
+  const { look, walk, hidden, wait } = visit();
+  look.start();
+  await wait();
+  assert.ok(look.escape());
+  await wait();
+  assert.ok(!hidden() && !look.on && walk.me.on);
+  await wait(2);
+  assert.ok(!hidden(), 'and it stays that way');
+});
+
+test('the plan and the resume get the cursor for as long as they are open', async () => {
+  const { look, walk, open, hidden, wait } = visit();
+  look.start();
+  await wait();
+  open.plan = true;
+  await wait();
+  assert.ok(!hidden() && !look.on);
+  await wait(2);
+  assert.ok(!hidden(), 'still open');
+  open.plan = false;
+  await wait();
+  assert.ok(look.on && walk.me.looks, 'and you carry on where you were');
+});
+
+test('back on the ride the cursor is there again, and stays', async () => {
+  const { look, walk, hidden, wait } = visit();
+  look.start();
+  await wait();
+  walk.stop();
+  await wait();
+  assert.ok(!hidden() && !look.on);
+  walk.start({ eye: { x: 16, y: 1.65, z: 6.5 }, yaw: 0, pitch: 0 });
+  await wait(1);
+  assert.ok(!hidden(), 'the next walk starts with a cursor');
+});
+
+test('a click on the ride does nothing', async () => {
+  const { look, hidden, wait } = visit({ walking: false });
+  look.start();
+  await wait();
+  assert.ok(!hidden() && !look.on);
+});
+
+test('a browser that says no: everything stays as it was, and nobody is told to click any more', async () => {
+  const { look, walk, wait } = visit({ refuses: true });
+  await wait();
+  assert.ok(look.possible && look.hint);
+  look.start();
+  await wait();
+  assert.ok(!look.on && !walk.me.looks && !look.possible && !look.hint);
+});
+
+test('the hint is there for the first seconds of a walk, until someone has tried it', async () => {
+  const { look, walk, open, escape, wait } = visit();
+  await wait();
+  assert.ok(look.hint);
+  open.plan = true;
+  assert.ok(!look.hint, 'not on top of the plan');
+  open.plan = false;
+  await wait(20);
+  assert.ok(!look.hint, 'not for ever');
+  walk.stop();
+  await wait();
+  walk.start({ eye: { x: 16, y: 1.65, z: 6.5 }, yaw: 0, pitch: 0 });
+  await wait();
+  assert.ok(look.hint, 'again on the next walk');
+  look.start();
+  await wait();
+  assert.ok(!look.hint);
+  escape();
+  await wait();
+  assert.ok(!look.hint, 'you know it now');
+});
+
+test('a finger that brushes the wheel does not end the walk, and a real scroll does', async () => {
+  const { look, wait } = visit();
+  look.start();
+  await wait();
+  assert.ok(!look.scrolled({ deltaY: 2, deltaMode: 0 }));
+  await wait(1);
+  assert.ok(!look.scrolled({ deltaY: -3, deltaMode: 0 }));
+  await wait(1);
+  assert.ok(look.scrolled({ deltaY: 100, deltaMode: 0 }), 'a notch of a wheel');
+  await wait(1);
+  assert.ok(look.scrolled({ deltaY: 3, deltaMode: 1 }), 'the same, counted in lines');
+  await wait(1);
+  const swipe = Array.from({ length: 9 }, () => look.scrolled({ deltaY: 7, deltaMode: 0 }));
+  assert.ok(!swipe[0] && swipe.at(-1), 'two fingers on a trackpad');
 });

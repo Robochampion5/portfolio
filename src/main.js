@@ -4,6 +4,7 @@ import { createCamera } from './camera.js';
 import { still, touch } from './device.js';
 import { createDirector, placeOf } from './director.js';
 import { createFlood, GATES, onRide } from './flood.js';
+import { createLook } from './look.js';
 import { gate } from './opening/gate.js';
 import { createOpening } from './opening/opening.js';
 import { createQuality } from './quality.js';
@@ -32,6 +33,7 @@ import { createScroll } from './scroll.js';
 import { createSight } from './sight.js';
 import { SEAT } from './table.js';
 import { createBlink } from './ui/blink.js';
+import { createDot } from './ui/dot.js';
 import { decode } from './ui/labels.js';
 import { createMap } from './ui/map.js';
 import { showPlainPage } from './ui/plain.js';
@@ -313,9 +315,13 @@ function stopWalking() {
 addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey) toggleSpeed();
   if (!opening.arrived || map.open) return;
-  if (e.key.toLowerCase() === 'e' && !e.metaKey && !e.ctrlKey && !e.altKey) resume.toggle();
+  if (e.key.toLowerCase() === 'e' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    /* without a cursor nobody can click the button of the room */
+    if (look.on && !paper.near) panels[director.labelled]?.querySelector('.go .btn')?.click();
+    else resume.toggle();
+  }
   if (resume.open) return;
-  if (e.key === 'Escape' && walk.me.on) stopWalking();
+  if (e.key === 'Escape' && walk.me.on && !look.escape()) stopWalking();
   if (!isWalkingKey(e)) return;
   e.preventDefault();
   if (!walk.me.on) startWalking();
@@ -328,8 +334,10 @@ addEventListener('blur', () => walk.held.clear());
 for (const name of ['wheel', 'touchmove']) {
   addEventListener(
     name,
-    () => {
-      if (walk.me.on && !map.open && !resume.open) stopWalking();
+    (e) => {
+      if (!walk.me.on || map.open || resume.open) return;
+      if (name === 'wheel' && look.on && !look.scrolled(e)) return;
+      stopWalking();
     },
     { passive: true },
   );
@@ -374,6 +382,16 @@ const spot = new THREE.Vector2();
 const hit = vec3();
 const aside = vec3();
 
+/* while you walk, a click hides the cursor and the mouse turns you */
+const look = createLook({
+  canvas: renderer.domElement,
+  walk,
+  pointer,
+  pose: rig.pose,
+  busy: () => map.open || resume.open,
+});
+const dot = createDot(look);
+
 function aimRay() {
   spot.set(pointer.x, pointer.y);
   ray.setFromCamera(spot, camera);
@@ -385,13 +403,14 @@ addEventListener(
     if (wheel.held) return;
     const now = performance.now();
     pointer.moved = now;
-    const across = e.clientX / view.width;
-    const down = e.clientY / view.height;
+    if (look.on) look.move(e);
+    const across = look.on ? 0.5 : e.clientX / view.width;
+    const down = look.on ? 0.5 : e.clientY / view.height;
     showPointer(across, down);
     pointer.x = across * 2 - 1;
     pointer.y = 1 - down * 2;
     pointer.used = true;
-    if (pointer.drag && walk.me.on) {
+    if (pointer.drag && walk.me.on && !look.on) {
       walk.look(
         ((e.clientX - pointer.drag.x) / view.height) * -2.1,
         ((e.clientY - pointer.drag.y) / view.height) * -1.5,
@@ -415,8 +434,10 @@ addEventListener(
     const air = fluid.pointer;
     const gap = Math.max(4, now - pointer.seen) / 1000;
     if (gap < 0.2) {
-      air.vx += (((x - air.x) * 2 * HALF[0]) / gap) * 0.4;
-      air.vy += (((y - air.y) * 2 * HALF[1]) / gap) * 0.4;
+      /* a glance across a sculpture must not blow it away. Up close you can still play with it */
+      const force = look.on ? Math.min(0.4, 0.9 / far) : 0.4;
+      air.vx += (((x - air.x) * 2 * HALF[0]) / gap) * force;
+      air.vy += (((y - air.y) * 2 * HALF[1]) / gap) * force;
     }
     air.x = x;
     air.y = y;
@@ -436,6 +457,7 @@ addEventListener('pointerup', (e) => {
   if (!opening.arrived) return;
   if (paper.under) resume.show();
   else if (posters.under) goTo(indexOf(posters.under));
+  else if (walk.me.on && e.pointerType === 'mouse') dot.start(e);
 });
 
 /* ---------- one frame ---------- */
@@ -668,6 +690,7 @@ function update(dt) {
   if (!still) time += dt;
   uniforms.uT.value = time;
   updateOpening(dt);
+  look.step(dt);
   if (walk.me.on) walkAround(dt);
   else followScroll(dt);
   director.step(dt, time);
@@ -697,6 +720,7 @@ function update(dt) {
     sees,
   });
   resume.step(dt, !map.open);
+  dot.step(paper.near);
   document.body.classList.toggle('pointing', posters.under !== null || paper.under);
   city.step(dt, { time, dark: uniforms.uDark.value, near: Math.abs(position - ABOUT) < 1 });
   robot.step(dt, {
@@ -891,6 +915,7 @@ if (import.meta.env.DEV && location.hash === '#by-hand') {
     waterPass,
     model,
     mini,
+    look,
     modelPass,
     built: ready,
     ready: true,
