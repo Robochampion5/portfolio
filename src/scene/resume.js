@@ -162,7 +162,8 @@ export function buildResume(scene, renderer) {
       `,
     }),
   );
-  letters.position.set(LAMP.x, LAMP.y + 0.11 + high / 2, (LAMP.from + LAMP.to) / 2);
+  const middle = (LAMP.from + LAMP.to) / 2;
+  letters.position.set(LAMP.x, LAMP.y + 0.11 + high / 2, middle);
   letters.frustumCulled = false;
 
   const group = [sheet, shadow, letters];
@@ -209,14 +210,15 @@ export function buildResume(scene, renderer) {
       for (const mesh of group) mesh.visible = visible;
       const [east, south] = [eye.x - SPOT.x, eye.z - SPOT.z];
       const far = Math.hypot(east, south);
-      resume.near = visible && walking && far < 3.6 && eye.x > 12.2;
+      const here = walking && eye.x > 12.2; // not on the other side of the wall
+      resume.near = visible && here && far < 4.4;
       resume.under = false;
       if (!visible) return;
 
       /* it lies so that you can read it, wherever you stand */
       if (still || angle === null) angle = towards(east, south);
       else angle += turnBy(angle, east, south, dt);
-      const up = resume.called || (walking && eye.x > 12.2) ? (resume.called ? 1 : smooth(4.3, 3, far)) : 0;
+      const up = resume.called ? 1 : here ? smooth(5.4, 3.9, far) : 0;
       rise = still ? up : ease(rise, up, 3.2, dt);
       const lift = own.uHover.value + (still ? 0 : 0.14 * rise * Math.sin(time * 1.3));
       pose(sheet, { angle, rise, lift });
@@ -240,6 +242,8 @@ export function buildResume(scene, renderer) {
         sheet.position.y - TABLE.high,
         ease(own.uSheet.value.z, resume.held ? 0 : 1, 9, dt),
       );
+      /* it comes to your end of the lamp, or the lamp would be in front of it */
+      letters.position.z = middle + clamp((eye.z - middle) * 0.6, -1.5, 1.5);
       letters.rotation.y = towards(eye.x - letters.position.x, eye.z - letters.position.z);
       own.uLevel.value = ease(own.uLevel.value, brightness(far), 4, dt);
     },

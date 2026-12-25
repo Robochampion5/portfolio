@@ -186,6 +186,7 @@ export function createResume({ paper, camera, view, blink, canOpen, come, leave 
       else if (paper.near) open();
     },
     show: open,
+    load,
     /* the visitor went back or forward in the history. Returns whether that was about the resume */
     travelled() {
       if (expected) {

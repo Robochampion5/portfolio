@@ -806,7 +806,9 @@ async function buildTheRest() {
     const next = [rooms[director.wanted].shape, ...shapes].find((shape) => shape !== null && !ready(shape));
     if (next === undefined) {
       map.paint(renderer, beads()); // now with a sculpture in every room
-      paper.load().catch(() => {}); // without it the sheet stays blank, and the page is still there
+      /* without the picture the sheet stays blank, and the page is still there */
+      paper.load().catch(() => {});
+      if (!touch) resume.load(); // so that it opens at once. A phone gets it when it asks for it
       return;
     }
     const { p, n } = await build(next);
