@@ -97,6 +97,7 @@
         <span>[ Nav ]</span>
         <ol>
           <li><a class="link" href="#about">About</a></li>
+          <li><a class="link" href="/Adarsh_Singh_Resume.pdf">Resume</a></li>
           <li><a class="link" href="#contact">Contact</a></li>
         </ol>
       </nav>
@@ -251,7 +252,12 @@
             <span>5 prints</span>
           </p>
           <h2>Hung to dry</h2>
-          <p class="say">One print for every project on this floor. Pick one to go straight to its room.</p>
+          <p class="say">
+            One print for every project on this floor. Pick one to go to its room. My resume is on the table.
+          </p>
+          <p class="go">
+            <a class="btn" href="/Adarsh_Singh_Resume.pdf">Read resume &rarr;</a>
+          </p>
         </div>
       </section>
 
@@ -320,6 +326,7 @@
             <a class="btn" href="https://github.com/Robochampion5" target="_blank" rel="noopener">
               GitHub &rarr;
             </a>
+            <a class="btn" href="/Adarsh_Singh_Resume.pdf">Resume &rarr;</a>
           </p>
         </div>
       </section>
@@ -380,7 +387,7 @@
         <li>
           <a href="#line">
             Drying line
-            <small>Five prints, hung to dry</small>
+            <small>Five prints, and my resume</small>
           </a>
         </li>
         <li>
@@ -407,6 +414,21 @@
         Scroll to ride through &middot; W A S D or arrows to walk &middot; Drag to look around &middot; Shift
         to hurry &middot; M for this plan
       </p>
+    </dialog>
+
+    <!-- my resume, up from the table. src/ui/resume.js puts the page in -->
+    <button id="pick" tabindex="-1">
+      <kbd>E</kbd>
+      Read resume
+    </button>
+    <dialog id="resume" aria-labelledby="resume-title" tabindex="-1">
+      <h2 id="resume-title" class="sr">Resume</h2>
+      <div class="page"></div>
+      <div class="bar">
+        <button class="btn zoom">Zoom in</button>
+        <a class="btn" href="/Adarsh_Singh_Resume.pdf" download>Download PDF &darr;</a>
+        <form method="dialog"><button class="btn">Close</button></form>
+      </div>
     </dialog>
 
     <footer aria-hidden="true">

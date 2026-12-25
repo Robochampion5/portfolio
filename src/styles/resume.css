@@ -1,0 +1,167 @@
+/* The resume: a page that lies on top of the room */
+
+#resume {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: inherit;
+  background: #02030400;
+  border: 0;
+  outline: 0;
+  overscroll-behavior: contain;
+  transition: background-color 0.6s;
+}
+#resume::backdrop {
+  background: none;
+}
+/* the room gets dark around it */
+#resume.on {
+  background: #020304c9;
+}
+#resume.here {
+  overflow: auto;
+}
+
+#resume .page {
+  position: relative;
+  width: min(880px, 100vw - 2 * var(--gap));
+  margin: var(--gap) auto;
+  aspect-ratio: 595.28 / 841.89;
+  background: #f4f3f0;
+  box-shadow: 0 24px 80px #000b;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+#resume.here .page {
+  will-change: auto;
+}
+#resume .page :is(img, svg) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#resume .page svg {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: multiply;
+}
+/* under the lamp the paper looks like this. The light is left behind on the way up */
+#resume .page::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#fce5c7, #d0bba0);
+  mix-blend-mode: multiply;
+  opacity: var(--warm, 0);
+  pointer-events: none;
+}
+#resume.here .page::after {
+  display: none;
+}
+
+/* the text on top of its picture. It shows only when it is selected */
+#resume text {
+  fill: transparent;
+  font-family: Georgia, serif;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: pre;
+  cursor: text;
+}
+#resume ::selection {
+  color: transparent;
+  background: #b4cbff;
+}
+#resume rect {
+  fill: transparent;
+  transition: fill 0.18s;
+}
+#resume .page a {
+  outline: 0;
+}
+#resume .page a:is(:hover, :focus-visible) rect {
+  fill: #b4cbff;
+}
+
+#resume .bar {
+  position: fixed;
+  top: var(--gap);
+  right: var(--gap);
+  display: flex;
+  gap: 8px;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.25s,
+    visibility 0.25s;
+}
+#resume.here .bar {
+  opacity: 1;
+  visibility: visible;
+}
+#resume .zoom {
+  display: none;
+}
+
+/* no room beside the page: the buttons go below it */
+@media (max-width: 1340px) {
+  #resume .page {
+    margin-bottom: 96px;
+  }
+  #resume .bar {
+    top: auto;
+    right: auto;
+    bottom: 16px;
+    left: 50%;
+    padding: 8px;
+    background: #07090ce6;
+    translate: -50%;
+  }
+}
+@media (max-width: 620px) {
+  #resume .zoom {
+    display: inline-flex;
+  }
+  #resume.large .page {
+    width: 880px;
+    margin-inline: var(--gap);
+  }
+}
+
+/* what to press when you stand at the table */
+#pick {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  padding: 6px 12px 6px 8px;
+  white-space: nowrap;
+  background: #07090cb0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.25s,
+    visibility 0.25s,
+    color 0.18s,
+    background-color 0.18s;
+}
+#pick.on {
+  opacity: 1;
+  visibility: visible;
+}
+#pick kbd {
+  margin: 0 6px 0 0;
+}
+#pick:is(:hover, :focus-visible) {
+  color: #08090b;
+  background: var(--ink);
+  outline: 0;
+}
+#pick:is(:hover, :focus-visible) kbd {
+  color: #08090b;
+  border-color: #08090b80;
+}

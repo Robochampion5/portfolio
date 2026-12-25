@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { touch } from '../device.js';
 import { GAP, OFF } from '../exits.js';
 import { roomAt, rooms } from '../rooms.js';
-import { ARM_SHADE, GLSL, NOZZLES, PITCH, ROUND, TANK, uniforms, vec3 } from './shared.js';
+import { ARM_SHADE, GLSL, LAMP_LINE, NOZZLES, PITCH, ROUND, TANK, uniforms, vec3 } from './shared.js';
 
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
 const attr = (g, name, a, size) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, size));
@@ -121,16 +121,7 @@ const VERTEX = /* glsl */ `
 const FRAMES = /* glsl */ `
   uniform vec4 uFeet[MOST], uShine[MOST], uSign[MOST];
   uniform float uNamed;
-  // what a thin straight lamp from a to b gives to a surface at 0, 0, 0
-  float lampLine(vec3 a, vec3 b, vec3 n) {
-    vec3 d = b - a;
-    float size = length(d);
-    d /= size;
-    float s = dot(a, d), t = s + size;
-    vec3 h = a - d * s;
-    float hh = dot(h, h) + .035, r = sqrt(hh + s * s), q = sqrt(hh + t * t);
-    return max(dot(n, h) / hh * (t / q - s / r) + dot(n, d) * (1. / r - 1. / q), 0.);
-  }
+  ${LAMP_LINE}
   vec3 framesOn(vec3 w, vec3 n) {
     vec3 sum = vec3(0.);
     for (int i = 0; i < MOST; i++) {

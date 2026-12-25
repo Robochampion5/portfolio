@@ -12,6 +12,13 @@ const LETTER = 0.44; // size of the letters in metres
 const [UNDER, MIDDLE] = [0.3, 0.77]; // metres from the top of the door to that line, and to the middle of the letters
 const SPACED = 0.06; // between two letters, as a share of their size
 
+/* an edge that is still smooth after the film has turned everything this bright into white. k: how much of the pixel is covered */
+export const EDGE = /* glsl */ `
+  vec3 edge(vec3 c, float k) {
+    return c * k / (1. + 1.5 * max(c.r, max(c.g, c.b)) * (1. - k));
+  }
+`;
+
 /* rooms without a wall between them share their light */
 const SHARED = { line: 'parknear', parknear: 'line' };
 
@@ -76,12 +83,6 @@ export function buildFrames(scene) {
     float levelOf(int i) {
       vec3 wall = uWalls[i];
       return uLevels[i] * smoothstep(-.02, .10, dot(cameraPosition.xz, wall.xy) - wall.z);
-    }
-  `;
-  /* an edge that is still smooth after the film has turned everything this bright into white. k: how much of the pixel is covered */
-  const edge = /* glsl */ `
-    vec3 edge(vec3 c, float k) {
-      return c * k / (1. + 1.5 * max(c.r, max(c.g, c.b)) * (1. - k));
     }
   `;
 
@@ -261,7 +262,7 @@ export function buildFrames(scene) {
       `,
       fragmentShader:
         GLSL +
-        edge +
+        EDGE +
         /* glsl */ `
         varying vec3 w;
         flat varying vec3 a, b, r, ink;
@@ -320,7 +321,7 @@ export function buildFrames(scene) {
       `,
       fragmentShader:
         GLSL +
-        edge +
+        EDGE +
         /* glsl */ `
         uniform sampler2D tNames;
         varying vec3 w;

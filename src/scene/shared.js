@@ -268,6 +268,19 @@ export const ARM_SHADE = /* glsl */ `
     return mix(1., sum / 9., smoothstep(.48, .40, max(abs(q.x - .5), abs(q.y - .5))));
   }
 `;
+/* for fragment shaders that have a lamp of their own */
+export const LAMP_LINE = /* glsl */ `
+  // what a thin straight lamp from a to b gives to a surface at 0, 0, 0
+  float lampLine(vec3 a, vec3 b, vec3 n) {
+    vec3 d = b - a;
+    float size = length(d);
+    d /= size;
+    float s = dot(a, d), t = s + size;
+    vec3 h = a - d * s;
+    float hh = dot(h, h) + .035, r = sqrt(hh + s * s), q = sqrt(hh + t * t);
+    return max(dot(n, h) / hh * (t / q - s / r) + dot(n, d) * (1. / r - 1. / q), 0.);
+  }
+`;
 export const worldVertex = /* glsl */ `
   varying vec3 w;
   void main() {

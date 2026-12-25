@@ -21,6 +21,7 @@ import { buildModel } from './scene/model.js';
 import { buildParticles } from './scene/particles.js';
 import { buildPost } from './scene/post.js';
 import { buildPosters } from './scene/posters.js';
+import { buildResume } from './scene/resume.js';
 import { buildRobot } from './scene/robot.js';
 import { airPlane, clamp, ease, lerp, smooth, TANK, uniforms, vec3, WELL } from './scene/shared.js';
 import { build, pacing, ready } from './scene/shapes.js';
@@ -28,11 +29,13 @@ import { skyLight } from './scene/sky.js';
 import { buildTorch } from './scene/torch.js';
 import { buildWater } from './scene/water.js';
 import { createScroll } from './scroll.js';
+import { SEAT } from './table.js';
 import { createBlink } from './ui/blink.js';
 import { decode } from './ui/labels.js';
 import { createMap } from './ui/map.js';
 import { showPlainPage } from './ui/plain.js';
 import { showPointer, showSpeed, startClock, toggleSpeed } from './ui/readouts.js';
+import { createResume } from './ui/resume.js';
 import { createWheel } from './ui/wheel.js';
 import { createWalk, isWalkingKey } from './walk.js';
 import concreteUrl from './assets/floor/concrete.webp';
@@ -140,6 +143,7 @@ const gates = buildGates(scene);
 const city = buildCity(scene, torch);
 document.querySelector('#year').textContent = `${total} contributions, one tower a day`;
 const posters = buildPosters(scene, renderer);
+const paper = buildResume(scene, renderer);
 robot.enter?.(scene, renderer);
 const fluid = buildFluid(renderer);
 gate.load(0.94);
@@ -159,6 +163,7 @@ const model = buildModel(floor, building, (small) =>
     particles.points,
     city.mesh,
     posters.meshes[0],
+    paper.sheet,
     small && Math.hypot(camera.position.x, camera.position.z) > 34 ? null : robot.group,
   ].filter(Boolean),
 );
@@ -168,7 +173,7 @@ const map = createMap({
   model,
   view,
   blink: blink.start,
-  canOpen: () => opening.arrived,
+  canOpen: () => opening.arrived && !resume.open,
   travel(index) {
     if (walk.me.on) stopWalking();
     scrollTo({ top: scroll.offsetOf(index), behavior: 'instant' });
@@ -251,6 +256,7 @@ const opening = createOpening({
   onArrive() {
     quality.ignoreFrames(40);
     showRoom(director.labelled);
+    if (location.hash === '#resume') resume.show(false);
     all('header .link, header .btn').forEach(decode);
   },
 });
@@ -259,11 +265,16 @@ const director = createDirector({ particles, ride, opening, onRoom: showRoom });
 /* ---------- links to a room ---------- */
 
 history.scrollRestoration = 'manual';
-const roomFromUrl = () => rooms.findIndex(({ id }) => location.hash === `#${id}`);
+const roomFromUrl = () => {
+  const id = location.hash === '#resume' ? 'line' : location.hash.slice(1);
+  return rooms.findIndex((room) => room.id === id);
+};
 const linked = roomFromUrl() > 0; // the visitor followed a link to a project, so skip the show
 scrollTo({ top: linked ? scroll.offsetOf(roomFromUrl()) : 0, behavior: 'instant' });
 position = scroll.settled(scroll.position());
-addEventListener('popstate', () => goTo(Math.max(0, roomFromUrl())));
+addEventListener('popstate', () => {
+  if (!resume.travelled()) goTo(Math.max(0, roomFromUrl()));
+});
 
 /* a neighbour is close enough to ride to. For the others the camera blinks, see followScroll */
 function goTo(index) {
@@ -300,6 +311,8 @@ function stopWalking() {
 addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey) toggleSpeed();
   if (!opening.arrived || map.open) return;
+  if (e.key.toLowerCase() === 'e' && !e.metaKey && !e.ctrlKey && !e.altKey) resume.toggle();
+  if (resume.open) return;
   if (e.key === 'Escape' && walk.me.on) stopWalking();
   if (!isWalkingKey(e)) return;
   e.preventDefault();
@@ -314,11 +327,41 @@ for (const name of ['wheel', 'touchmove']) {
   addEventListener(
     name,
     () => {
-      if (walk.me.on && !map.open) stopWalking();
+      if (walk.me.on && !map.open && !resume.open) stopWalking();
     },
     { passive: true },
   );
 }
+
+/* ---------- the resume ---------- */
+
+let before = null; // where the visitor was when they asked for it
+const resume = createResume({
+  paper,
+  camera,
+  view,
+  blink: blink.start,
+  canOpen: () => opening.arrived && !map.open,
+  /* to the table */
+  come() {
+    const { me } = walk;
+    before = { on: me.on, x: me.x, z: me.z, base: me.base, feet: me.feet, yaw: me.yaw, pitch: me.pitch };
+    if (!me.on) startWalking();
+    Object.assign(me, SEAT, { base: 0, feet: 0, speed: 0, spin: 0 });
+    paper.call();
+    rig.cut();
+  },
+  leave() {
+    if (before.on) Object.assign(walk.me, before);
+    else {
+      walk.stop();
+      document.body.classList.remove('walking');
+      position = scroll.settled(scroll.position());
+      if (still) position = Math.round(position) % ROUND;
+    }
+    rig.cut();
+  },
+});
 
 /* ---------- pointer ---------- */
 
@@ -388,7 +431,9 @@ addEventListener('pointerup', (e) => {
   pointer.drag = null;
   if (!pointer.down || Math.hypot(e.clientX - pointer.down.x, e.clientY - pointer.down.y) > 6) return;
   pointer.down = null;
-  if (opening.arrived && posters.under) goTo(indexOf(posters.under));
+  if (!opening.arrived) return;
+  if (paper.under) resume.show();
+  else if (posters.under) goTo(indexOf(posters.under));
 });
 
 /* ---------- one frame ---------- */
@@ -440,7 +485,8 @@ function walkAround(dt) {
   const { x, z } = walk.me;
   const room = roomAt(x, z);
   const [sx, , sz] = rooms[room].stage;
-  director.walk(room, Math.hypot(sx - x, sz - z) < (room === FLOOD ? 13 : 9.5));
+  /* at the table the sheet says it all */
+  director.walk(room, Math.hypot(sx - x, sz - z) < (room === FLOOD ? 13 : 9.5) && !paper.near);
   position = ride.nearest(x, z);
   wheel.update(position, 0);
 }
@@ -638,7 +684,16 @@ function update(dt) {
     active: opening.arrived && pointer.used && !map.open,
     visible: position > FLOOD + 0.25 && position < FLOOD + 2.4,
   });
-  document.body.classList.toggle('pointing', posters.under !== null);
+  paper.step(dt, {
+    time,
+    eye: camera.position,
+    ray,
+    walking: walk.me.on,
+    active: opening.arrived && pointer.used && !map.open && !resume.open,
+    visible: camera.position.x > -6 && camera.position.distanceTo(paper.sheet.position) < 30,
+  });
+  resume.step(dt, !map.open);
+  document.body.classList.toggle('pointing', posters.under !== null || paper.under);
   city.step(dt, { time, dark: uniforms.uDark.value, near: Math.abs(position - ABOUT) < 1 });
   robot.step(dt, {
     time,
@@ -656,7 +711,7 @@ function update(dt) {
   const { x, z } = camera.position;
   const you = { x, z, yaw: rig.pose.yaw, room: roomAt(x, z) };
   if (walk.me.on || mini.visible) corner = map.window();
-  mini.step(dt, { ...you, on: walk.me.on && !map.open, rect: corner });
+  mini.step(dt, { ...you, on: walk.me.on && !map.open && !resume.open, rect: corner });
   map.step(dt, you, mini.visible ? mini.camera : null);
 }
 
@@ -751,6 +806,7 @@ async function buildTheRest() {
     const next = [rooms[director.wanted].shape, ...shapes].find((shape) => shape !== null && !ready(shape));
     if (next === undefined) {
       map.paint(renderer, beads()); // now with a sculpture in every room
+      paper.load().catch(() => {}); // without it the sheet stays blank, and the page is still there
       return;
     }
     const { p, n } = await build(next);
@@ -812,6 +868,8 @@ if (import.meta.env.DEV && location.hash === '#by-hand') {
     water,
     city,
     posters,
+    paper,
+    resume,
     robot,
     post,
     frame,
