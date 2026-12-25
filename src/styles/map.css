@@ -138,7 +138,7 @@
 #map {
   position: fixed;
   right: var(--gap);
-  bottom: calc(var(--gap) + 34px);
+  bottom: var(--gap);
   z-index: 3;
   display: block;
   width: clamp(220px, 23vw, 330px);
@@ -157,12 +157,17 @@
   translate: 0;
 }
 #map .plan {
+  margin-block: 8px;
   background: #030405c7;
+}
+/* the small print makes room for it */
+.walking footer {
+  opacity: 0;
+  visibility: hidden;
 }
 #map .bar {
   display: flex;
   justify-content: space-between;
-  margin: 0 0 8px;
   color: var(--dim);
 }
 #map b {
