@@ -8,6 +8,7 @@ const { createRide } = await import('../src/ride.js');
 const { roomAt, rooms } = await import('../src/rooms.js');
 const { ROOMS } = await import('../src/ui/plan.js');
 const { createWalk } = await import('../src/walk.js');
+const { DOORS } = await import('../src/ui/plan.js');
 
 const floor = JSON.parse(readFileSync(new URL('../src/assets/floor/floor.json', import.meta.url)));
 const ride = createRide(floor.loop, rooms);
@@ -34,6 +35,18 @@ test('the plan, the rooms and the building agree with each other', () => {
   for (const { id, stage } of rooms) {
     if (floor.stages[id]) assert.deepEqual(stage, floor.stages[id].slice(0, 3), id);
     assert.equal(rooms[roomAt(stage[0], stage[2])].id, id);
+  }
+});
+
+test('every door on the plan is an opening in a wall, between the two rooms it names', () => {
+  for (const [x0, z0, x1, z1, one, other] of DOORS) {
+    const long = Math.hypot(x1 - x0, z1 - z0);
+    const [ux, uz] = [(x1 - x0) / long, (z1 - z0) / long];
+    for (const s of [0.25, 0.5, 0.75])
+      assert.ok(clearance(x0 + ux * long * s, 1, z0 + uz * long * s) > 0.4, `${one} to ${other} is shut`);
+    /* just past either end there is wall again */
+    for (const s of [-0.12, long + 0.12])
+      assert.ok(clearance(x0 + ux * s, 1, z0 + uz * s) < 0.1, `${one} to ${other} is wider than that`);
   }
 });
 

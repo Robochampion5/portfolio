@@ -191,6 +191,8 @@ export function buildCity(scene, torch) {
   torch.casters.add(shade);
 
   return {
+    mesh: city,
+    grown: own.uGrow,
     /* it rises as the lights go out, and lies low while they are on */
     step(dt, { dark, near }) {
       own.uGrow.value = ease(own.uGrow.value, 0.12 + 0.88 * dark, dark > own.uGrow.value ? 1.5 : 2.2, dt);

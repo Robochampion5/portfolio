@@ -49,6 +49,7 @@ export const uniforms = {
   uLight: { value: 1 },
   uWire: { value: 1 },
   uFog: { value: 1 },
+  uModel: { value: 0 }, // 1 while the model of the floor is being drawn, see scene/model.js
 
   uInks: { value: Array.from({ length: 9 }, () => new THREE.Color()) }, // light of each room's sculpture
   uSky: { value: new THREE.Color() }, // daylight or moonlight, by the clock in Bangalore
@@ -86,7 +87,7 @@ const v = (n) => n.toFixed(2);
 
 export const GLSL = /* glsl */ `
   uniform float uT, uWave, uPulse, uFlash, uLight, uWire, uFog, uDraw, uVoid, uHold, uHit, uRip, uHead, uPrint, uDark,
-    uTorch, uWater, uArm, uPool, uDamp, uStirred, uDive, uEyes;
+    uTorch, uWater, uArm, uPool, uDamp, uStirred, uDive, uModel, uEyes;
   uniform vec3 uSky, uLamp, uTorchAt, uTorchTo, uPulseAt, uSwarmInk, uInks[9];
   uniform vec4 uSwarm, uSpill;
   uniform mat4 uTorchView, uArmView;

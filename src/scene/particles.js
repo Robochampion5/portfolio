@@ -12,7 +12,7 @@ const UP = vec3(0, 1, 0);
 const SIZE = `vec2(${(HALF[0] * 2).toFixed(2)}, ${(HALF[1] * 2).toFixed(2)})`;
 
 /* where each bead belongs: every sculpture's own movement */
-const MOTION = /* glsl */ `
+export const MOTION = /* glsl */ `
   uniform vec3 uNozzle, uNozzleTo, uRoute[${STOPS}];
   uniform vec2 uAcross;
   uniform float uFlood;

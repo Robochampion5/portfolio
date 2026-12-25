@@ -166,6 +166,7 @@ export async function buildRobot() {
         if (m == 4) c = uStatus * (.75 + .25 * ao);
         if (m > 4 && m < 8) c += A.rgb * (.030 + .10 * uSpark) * (.4 + .6 * abs(dot(q, normalize(cameraPosition - w)))); // the ink glows a little
         if (m == 8) c += vec3(1., .34, .08) * uSpark * .5 * smoothstep(.10, 0., distance(w, uNozzle));
+        if (uModel > .5) c = c * 3. + (A.rgb * .5 + .055) * (.18 + .82 * max(q.y * .7 + q.z * .5, 0.)); // small, and in plain light
         c *= on;
         gl_FragColor = vec4(mix(c, fogCol(w), fogAmt(w)), 1.);
       }

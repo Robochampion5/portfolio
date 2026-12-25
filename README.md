@@ -11,7 +11,7 @@ into the first.
 
 ## The floor
 
-![Floor plan](docs/floor-plan.svg)
+![The floor as a model: nine rooms, each lit in its own colour](docs/floor.jpg)
 
 It is a B2 press sheet at 1:100, so 70.7 by 50 metres. The dotted line is the ride.
 
@@ -92,8 +92,8 @@ tools/
 3. Change the walls in `tools/bake/floor.py` and the drawing in `src/ui/plan.js`, then run `npm run bake`. It needs a
    C compiler, numpy and opencv-python, and takes about half an hour. `npm test` tells you if a wall is in the way.
 
-`npm run robot` rebuilds the arm (needs `pip install bpy`), `npm run year` reads the past year from GitHub, and
-`npm run plan` draws the picture above.
+`npm run robot` rebuilds the arm (needs `pip install bpy`), and `npm run year` reads the past
+year from GitHub.
 
 ## How it works
 

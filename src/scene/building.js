@@ -16,53 +16,65 @@ const TRAYS = rooms.map(({ id, stage }) => {
   return new THREE.Vector4(stage[0], stage[2], id === 'parknear' ? (17 * Math.PI) / 180 : 0, kind);
 });
 
+/* one side of a box: its normal, and its corners with their place on the lightmap */
+const ALONG = [
+  [2, 1],
+  [0, 2],
+  [0, 1],
+];
+export function sideOf(floor, [i, side, w, h, px, py]) {
+  const [cx, cz, hx, hz, y0, y1, yaw, mat, ...colour] = floor.boxes[i];
+  const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+  const low = [-hx, y0, -hz];
+  const high = [hx, y1, hz];
+  const axis = side >> 1;
+  const [u, v] = ALONG[axis];
+  const local = [0, 0, 0];
+  local[axis] = side % 2 ? -1 : 1;
+  return {
+    axis,
+    mat,
+    yaw,
+    colour: colour.slice(0, 3),
+    normal: [local[0] * c + local[2] * s, local[1], -local[0] * s + local[2] * c],
+    /* a and d run from 0 to 1 along the side. Upwards, on a wall, is d */
+    corner(a, d) {
+      const q = [0, 0, 0];
+      q[axis] = side % 2 ? low[axis] : high[axis];
+      q[u] = low[u] + (high[u] - low[u]) * a;
+      q[v] = low[v] + (high[v] - low[v]) * d;
+      return {
+        q,
+        p: [cx + q[0] * c + q[2] * s, q[1], cz - q[0] * s + q[2] * c],
+        light: [(px + 0.5 + a * (w - 1)) / floor.w, (py + 0.5 + d * (h - 1)) / floor.h],
+        free: q[u],
+      };
+    },
+  };
+}
+
 /* every wall that can be seen, one mesh for the ground and one for the rest in each room */
 function buildFaces(floor) {
   const parts = new Map();
-  const along = [
-    [2, 1],
-    [0, 2],
-    [0, 1],
-  ];
-  for (const [i, side, w, h, px, py] of floor.faces) {
-    const [cx, cz, hx, hz, y0, y1, yaw, mat, r, g, b] = floor.boxes[i];
-    const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
-    const low = [-hx, y0, -hz];
-    const high = [hx, y1, hz];
-    const axis = side >> 1;
-    const [u, v] = along[axis];
-    const local = [0, 0, 0];
-    local[axis] = side % 2 ? -1 : 1;
-    const normal = [local[0] * c + local[2] * s, local[1], -local[0] * s + local[2] * c];
-
-    const corners = [
-      [0, 0],
-      [1, 0],
-      [1, 1],
-      [0, 1],
-    ].map(([a, d]) => {
-      const q = [0, 0, 0];
-      q[axis] = side % 2 ? low[axis] : high[axis];
-      q[u] = a ? high[u] : low[u];
-      q[v] = d ? high[v] : low[v];
-      return { a, d, q, p: [cx + q[0] * c + q[2] * s, q[1], cz - q[0] * s + q[2] * c] };
-    });
+  for (const face of floor.faces) {
+    const { axis, mat, yaw, colour, normal, corner } = sideOf(floor, face);
+    const corners = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
     const middle = [0, 2].map((k) => (corners[0].p[k] + corners[2].p[k]) / 2 + normal[k] * 0.35);
-    const ground = side === 2 && (mat === GROUND || mat === POOL);
+    const ground = face[1] === 2 && (mat === GROUND || mat === POOL);
     const key = roomAt(...middle) * 2 + ground;
     if (!parts.has(key)) parts.set(key, { P: [], N: [], L: [], G: [], M: [], A: [], I: [] });
     const part = parts.get(key);
     const first = part.P.length / 3;
-    for (const { a, d, q, p } of corners) {
+    for (const { q, p, light, free } of corners) {
       part.P.push(...p);
       part.N.push(...normal);
-      part.L.push((px + 0.5 + a * (w - 1)) / floor.w, (py + 0.5 + d * (h - 1)) / floor.h);
+      part.L.push(...light);
       /* where the grain of the concrete starts: the same for the whole building, except on walls that are turned */
       const turned = Math.abs(yaw) > 1e-3;
       if (axis === 1) part.G.push(...(turned ? [q[0], q[2]] : [p[0], p[2]]));
-      else part.G.push(turned ? q[u] + 0.6 : axis === 0 ? p[2] : p[0], p[1]);
+      else part.G.push(turned ? free + 0.6 : axis === 0 ? p[2] : p[0], p[1]);
       part.M.push(mat);
-      part.A.push(r, g, b);
+      part.A.push(...colour);
     }
     const e = vec3(...corners[1].p).sub(vec3(...corners[0].p));
     const f = vec3(...corners[3].p).sub(vec3(...corners[0].p));

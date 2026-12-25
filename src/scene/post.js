@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { touch } from '../device.js';
 import { uniforms } from './shared.js';
 
-export function buildPost(renderer, scene, cam, water) {
+export function buildPost(renderer, scene, cam, water, model) {
   const composer = new EffectComposer(
     renderer,
     new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: touch ? 0 : 4 }),
@@ -81,12 +81,13 @@ export function buildPost(renderer, scene, cam, water) {
     `,
     }),
   );
-  composer.addPass(new RenderPass(scene, cam));
-  composer.addPass(water);
+  const world = new RenderPass(scene, cam);
+  for (const pass of [world, water, model]) composer.addPass(pass);
   composer.addPass(bloom);
   composer.addPass(grade);
   return {
     composer,
+    world,
     bloom,
     grade: grade.uniforms.k,
     text: grade.uniforms.uText.value,

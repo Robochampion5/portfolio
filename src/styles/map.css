@@ -1,136 +1,110 @@
-/* The floor plan: in the header, as a mini map, and as the index */
+/* The model of the floor: a picture of it in the header, the mini map, and the index */
 
-.plan {
-  position: relative;
-  display: block;
-  aspect-ratio: 72.8 / 52.1;
+/* ---------- names of rooms on the model ---------- */
+
+.sign {
+  position: absolute;
+  top: var(--y, 0);
+  left: var(--x, 0);
+  color: #e8ecefd9;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow:
+    0 0 3px #000,
+    0 0 10px #000c;
+  transition:
+    color 0.18s,
+    background-color 0.18s,
+    opacity 0.25s;
 }
-.plan svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.plan path,
-.plan circle,
-.plan rect {
-  vector-effect: non-scaling-stroke;
-}
-.mass {
-  fill: #11151d;
-  stroke: #ffffff3d;
-}
-.way,
-.space {
-  fill: #04060a;
-}
-.space {
-  fill: color-mix(in srgb, var(--ink) 9%, #04060a);
-  stroke: color-mix(in srgb, var(--ink) 30%, transparent);
-  transition: fill 0.25s;
-}
-.room :is(.line, .fine, .bold) {
-  fill: none;
-  stroke: var(--ink);
-  opacity: 0.55;
-}
-.room .fine {
-  opacity: 0.3;
-}
-.room .bold {
-  stroke-width: 2px;
-}
-.room .solid {
-  fill: var(--ink);
-  opacity: 0.6;
-}
-.room.here .space {
-  fill: color-mix(in srgb, var(--ink) 26%, #04060a);
-}
-.loop {
-  fill: none;
-  stroke: #ffffff59;
-  stroke-dasharray: 1 5;
-  stroke-linecap: round;
+.sign small {
+  margin-right: 0.35em;
+  color: #ffffff8c;
+  font-size: inherit;
+  transition: color 0.18s;
 }
 
-#index text {
-  fill: var(--mid);
-  font-size: 0.82px;
-  letter-spacing: 0.05px;
-  text-transform: uppercase;
-  pointer-events: none;
-}
-
-/* you are here: a point with a cone in the direction you look */
+/* you are here: an arrow, with a cone in the direction you look */
 .you {
   position: absolute;
-  top: 0;
-  left: 0;
+  top: var(--y, 0);
+  left: var(--x, 0);
   width: 0;
   height: 0;
+  pointer-events: none;
 }
 .you::before {
   content: '';
   position: absolute;
-  bottom: 0;
-  left: -22px;
-  width: 44px;
-  height: 34px;
-  background: linear-gradient(to top, #ffffff80, #fff0);
+  bottom: 2px;
+  left: -30px;
+  width: 60px;
+  height: 52px;
+  background: radial-gradient(circle at 50% 100%, #ffffffb0, #fff0 72%);
   clip-path: polygon(50% 100%, 100% 0, 0 0);
 }
 .you::after {
   content: '';
   position: absolute;
-  top: -4px;
-  left: -4px;
-  width: 8px;
-  height: 8px;
+  top: -9px;
+  left: -7px;
+  width: 14px;
+  height: 17px;
   background: #fff;
-  border-radius: 50%;
+  clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
 }
 
 /* ---------- in the header ---------- */
 
 #open-plan {
   display: grid;
-  gap: 6px;
+  gap: 2px;
   text-align: left;
 }
-#open-plan > span {
+#open-plan > span:first-child {
   padding-block: 3px;
   white-space: nowrap;
   color: #787c80;
   transition: color 0.2s;
 }
 #open-plan .plan {
-  width: 104px;
-  margin-top: 4px;
-  opacity: 0.75;
-  transition: opacity 0.2s;
+  position: relative;
+  display: block;
+  width: 132px;
+  height: 84px;
+  margin-left: -6px;
+  opacity: 0.82;
+  transition:
+    opacity 0.2s,
+    scale 0.35s cubic-bezier(0.2, 0.9, 0.3, 1);
+  transform-origin: 0 0;
 }
-#open-plan :is(.line, .fine, .bold, .solid, .loop) {
-  display: none;
+#open-plan canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 #open-plan .you::before {
-  left: -9px;
-  width: 18px;
+  left: -8px;
+  width: 16px;
   height: 14px;
 }
 #open-plan .you::after {
-  top: -2.5px;
-  left: -2.5px;
-  width: 5px;
-  height: 5px;
+  top: -4px;
+  left: -3px;
+  width: 6px;
+  height: 8px;
 }
 #open-plan:is(:hover, :focus-visible) {
   outline: 0;
 }
-#open-plan:is(:hover, :focus-visible) > span {
+#open-plan:is(:hover, :focus-visible) > span:first-child {
   color: var(--ink);
 }
 #open-plan:is(:hover, :focus-visible) .plan {
   opacity: 1;
+  scale: 1.08;
 }
 
 /* ---------- while walking ---------- */
@@ -141,24 +115,41 @@
   bottom: var(--gap);
   z-index: 3;
   display: block;
-  width: clamp(256px, 23vw, 330px);
+  width: clamp(270px, 25vw, 380px);
   text-align: left;
   opacity: 0;
   visibility: hidden;
-  translate: 0 14px;
   transition:
     opacity 0.35s,
-    translate 0.35s,
     visibility 0.35s;
 }
 .walking #map {
   opacity: 1;
   visibility: visible;
-  translate: 0;
 }
+#map:focus-visible {
+  outline: 1px dashed #ffffff66;
+  outline-offset: 8px;
+}
+/* a window on the picture behind the page, where src/scene/mini.js draws the model */
 #map .plan {
-  margin-block: 8px;
-  background: #030405c7;
+  position: relative;
+  display: block;
+  aspect-ratio: 1.28;
+  overflow: hidden;
+}
+#map .sign {
+  color: #e8ecefb8;
+  font-size: 9.5px;
+}
+/* below the sculpture that stands in the middle of the room */
+#map .sign b {
+  position: absolute;
+  color: inherit;
+  translate: -50% 17px;
+}
+#map .sign.hot {
+  color: var(--ink);
 }
 /* the small print makes room for it */
 .walking footer {
@@ -166,23 +157,29 @@
   visibility: hidden;
 }
 #map .bar {
+  position: relative;
+  z-index: 1;
   display: flex;
-  white-space: nowrap;
   justify-content: space-between;
-  color: var(--dim);
+  color: #a3a8ab;
+  white-space: nowrap;
+  text-shadow:
+    0 0 4px #000,
+    0 0 12px #000;
 }
 #map b {
   color: var(--ink);
   font-weight: inherit;
-}
-#map .fine {
-  display: none;
 }
 
 /* ---------- the index ---------- */
 
 .reading {
   overflow: hidden;
+}
+.reading :is(header, main, footer, #wheel, #map) {
+  opacity: 0;
+  visibility: hidden;
 }
 #index {
   width: 100%;
@@ -191,9 +188,11 @@
   max-height: none;
   margin: 0;
   padding: var(--gap);
+  overflow: hidden;
   color: inherit;
-  background: #030405f0;
+  background: none;
   border: 0;
+  outline: 0;
   overscroll-behavior: contain;
 }
 #index::backdrop {
@@ -201,13 +200,20 @@
 }
 #index[open] {
   display: grid;
-  grid-template: auto 1fr auto / minmax(210px, 290px) 1fr;
-  gap: 18px clamp(24px, 4vw, 72px);
-  animation: appear 0.35s;
+  grid-template: auto 1fr auto / minmax(200px, 270px) 1fr;
+  gap: 14px clamp(16px, 2.6vw, 44px);
+}
+#index > :not(.model) {
+  animation: appear 0.4s 0.12s both;
+  transition: opacity 0.2s;
+}
+#index.leaving > * {
+  opacity: 0;
 }
 @keyframes appear {
   from {
     opacity: 0;
+    translate: -10px 0;
   }
 }
 #index h2 {
@@ -217,6 +223,7 @@
   position: absolute;
   top: var(--gap);
   right: var(--gap);
+  z-index: 2;
 }
 #index ol {
   align-self: center;
@@ -260,18 +267,36 @@
 #index li a:is(.hot, :focus-visible) {
   background: var(--ink);
 }
-#index .plan {
-  place-self: center;
-  width: min(100%, (100svh - 2 * var(--gap) - 130px) * 1.397);
+/* the part of the page that the model goes into */
+#index .model {
+  position: relative;
+  min-height: 0;
+  cursor: default;
 }
-#index .room {
+#index .model.pointing {
   cursor: pointer;
 }
-#index .room.hot .space {
-  fill: color-mix(in srgb, var(--ink) 52%, #04060a);
+#index .model > * {
+  opacity: 0;
+  transition:
+    color 0.18s,
+    background-color 0.18s,
+    opacity 0.25s;
 }
-#index .room.hot :is(.line, .fine, .bold, .solid) {
+#index .model.ready > * {
   opacity: 1;
+}
+#index .sign {
+  padding: 4px 5px;
+  margin: -4px -5px;
+}
+#index .sign.hot {
+  color: #08090b;
+  text-shadow: none;
+  background: var(--ink);
+}
+#index .sign.hot small {
+  color: #08090bb3;
 }
 #index > p {
   grid-column: 1 / -1;
@@ -282,16 +307,16 @@
 /* ---------- small screens ---------- */
 
 @media (max-height: 640px) {
-  #index[open] {
-    overflow-y: auto;
-  }
   #index li small {
     display: none;
+  }
+  #index li a {
+    padding-block: 4px;
   }
 }
 
 @media (max-width: 700px) {
-  #open-plan > span {
+  #open-plan > span:first-child {
     padding-block: 10px;
     color: var(--ink);
   }
@@ -299,27 +324,28 @@
     display: none;
   }
   #index[open] {
-    grid-template: auto auto 1fr / 1fr;
+    grid-template: auto minmax(180px, 38svh) 1fr / 1fr;
     align-content: start;
-    gap: 16px;
+    gap: 10px;
     overflow-y: auto;
   }
-  #index .plan {
-    order: -1;
-    width: 100%;
-    margin-top: 12px;
-  }
   #index h2 {
-    order: -2;
     font-size: 44px;
+  }
+  #index .model {
+    order: -1;
+    grid-row: 2;
   }
   #index ol {
     align-self: start;
+    grid-row: 3;
   }
   #index li a {
-    padding-block: 10px;
+    padding-block: 9px;
   }
-  #index > p {
+  #index li small,
+  #index > p,
+  #index .sign {
     display: none;
   }
 }

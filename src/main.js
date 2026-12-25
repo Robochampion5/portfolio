@@ -15,6 +15,8 @@ import { buildCity, total } from './scene/city.js';
 import { buildFluid, HALF } from './scene/fluid.js';
 import { buildGates } from './scene/gates.js';
 import { floorMarks, wallWords } from './scene/marks.js';
+import { buildMini } from './scene/mini.js';
+import { buildModel } from './scene/model.js';
 import { buildParticles } from './scene/particles.js';
 import { buildPost } from './scene/post.js';
 import { buildPosters } from './scene/posters.js';
@@ -25,6 +27,7 @@ import { skyLight } from './scene/sky.js';
 import { buildTorch } from './scene/torch.js';
 import { buildWater } from './scene/water.js';
 import { createScroll } from './scroll.js';
+import { createBlink } from './ui/blink.js';
 import { decode } from './ui/labels.js';
 import { createMap } from './ui/map.js';
 import { showPlainPage } from './ui/plain.js';
@@ -48,7 +51,7 @@ const all = (query) => [...document.querySelectorAll(query)];
 const elements = all('section');
 const panels = elements.map((el) => el.firstElementChild);
 const links = all('header nav a');
-const shutter = document.querySelector('#shutter');
+const view = { width: innerWidth, height: innerHeight, ratio: 1, sharp: 1 }; // sharp: the ratio of the mini map
 
 /* ---------- loading ---------- */
 
@@ -144,7 +147,31 @@ const walk = createWalk(floor.boxes);
 const rig = createCamera(ride, walk);
 const { camera } = rig;
 const waterPass = water.pass(camera);
-const post = buildPost(renderer, scene, camera, waterPass);
+const model = buildModel(floor, building, (small) =>
+  [
+    particles.points,
+    city.mesh,
+    posters.meshes[0],
+    small && Math.hypot(camera.position.x, camera.position.z) > 34 ? null : robot.group,
+  ].filter(Boolean),
+);
+const mini = buildMini(renderer, model);
+const blink = createBlink(document.querySelector('#shutter'));
+const map = createMap({
+  model,
+  view,
+  blink: blink.start,
+  canOpen: () => opening.arrived,
+  travel(index) {
+    if (walk.me.on) stopWalking();
+    scrollTo({ top: scroll.offsetOf(index), behavior: 'instant' });
+    position = scroll.settled(scroll.position());
+    rig.cut(); // nobody sees it, so there is no need to glide there
+  },
+});
+const beads = () => ({ shown: director.shown, busy: particles.busy });
+const modelPass = model.pass(map.camera, beads);
+const post = buildPost(renderer, scene, camera, waterPass, modelPass);
 particles.start(looks[0], placeOf(rooms[0]));
 
 /* ---------- state ---------- */
@@ -162,19 +189,19 @@ const wheel = createWheel(
 let time = 0; // seconds; stands still with reduced motion
 let dark = 0; // the round room: 0 lit, 1 dark
 let level = 0; // height of the surface that reflects
-let cut = -1; // seconds into a jump to a far room. -1 when there is none
+let corner = null; // where the mini map is on the page
 let odd = false; // every other frame
 let owed = 0; // time the fluid still has to catch up with
 
 /* ---------- size and sharpness ---------- */
 
-const view = { width: 1, height: 1, ratio: 1 };
 const quality = createQuality({ touch, onChange: resize, onReading: showSpeed });
 
 function resize() {
   view.width = innerWidth;
   view.height = innerHeight;
   view.ratio = quality.pixelRatio(view.width, view.height);
+  view.sharp = Math.min(devicePixelRatio || 1, 2);
   scroll.measure();
   renderer.setPixelRatio(view.ratio);
   renderer.setSize(view.width, view.height, false);
@@ -242,8 +269,6 @@ document.addEventListener('click', (e) => {
 });
 
 /* ---------- walking ---------- */
-
-const map = createMap({ floor, goTo, canOpen: () => opening.arrived });
 
 function startWalking() {
   rig.from();
@@ -386,13 +411,14 @@ function followScroll(dt) {
   wheel.update(now, director.speed);
 
   /* a jump to a room far away: a short dip to black instead of a dash through walls */
-  if (cut < 0 && !wheel.held && Math.abs(goal - position) > (still ? 0.5 : FAR)) cut = 0;
-  if (cut >= 0) {
-    cut += dt;
-    if (cut < 0.24) return;
-    if (cut < 0.24 + dt * 1.5) position = goal;
-    if (cut > 0.75) cut = -1;
+  if (!blink.running && !wheel.held && Math.abs(goal - position) > (still ? 0.5 : FAR)) {
+    blink.start(() => {
+      position = scroll.settled(scroll.position());
+      if (still) position = Math.round(position) % ROUND;
+      rig.cut();
+    });
   }
+  if (blink.closing) return;
   position = ease(position, goal, 5.2, dt);
   if (Math.abs(goal - position) < 0.0004) position = goal;
 }
@@ -597,14 +623,12 @@ function update(dt) {
     visible: Math.min(position, ROUND - position) < 0.95 || camera.position.length() < 19,
     hide: [particles.points, particles.rain, box.glass, ...water.meshes, ...water.spouts.parts],
   });
-  map.step({
-    camera,
-    yaw: rig.pose.yaw,
-    walking: walk.me.on,
-    room: roomAt(camera.position.x, camera.position.z),
-  });
-  if (cut >= 0) shutter.style.opacity = cut < 0.24 ? smooth(0, 0.2, cut) : 1 - smooth(0.3, 0.75, cut);
-  else if (shutter.style.opacity !== '0') shutter.style.opacity = 0;
+  blink.step(dt);
+  const { x, z } = camera.position;
+  const you = { x, z, yaw: rig.pose.yaw, room: roomAt(x, z) };
+  if (walk.me.on || mini.visible) corner = map.window();
+  mini.step(dt, { ...you, on: walk.me.on && !map.open, rect: corner });
+  map.step(dt, you, mini.visible ? mini.camera : null);
 }
 
 /* whether a box is in the picture */
@@ -667,11 +691,20 @@ const half = {
 };
 
 function draw(dt) {
+  post.world.enabled = !map.showing;
+  modelPass.enabled = map.showing;
+  if (map.showing) {
+    waterPass.enabled = false;
+    post.text.set(0, 0);
+    post.composer.render(dt);
+    return;
+  }
   if (!takesTurns() || !odd) {
     const under = uniforms.uDive.value > 0.5;
     building.reflect(camera, mirrorLevel(dt), under ? hiddenBelow : hidden, half.before, half.after, under);
   }
   post.composer.render(dt);
+  if (mini.visible) mini.draw(beads(), corner, view, !takesTurns() || odd);
 }
 
 function frame(dt) {
@@ -687,7 +720,10 @@ async function buildTheRest() {
   const shapes = rooms.map(({ shape }) => shape).filter((shape) => shape !== null);
   for (;;) {
     const next = [rooms[director.wanted].shape, ...shapes].find((shape) => shape !== null && !ready(shape));
-    if (next === undefined) return;
+    if (next === undefined) {
+      map.paint(renderer, beads()); // now with a sculpture in every room
+      return;
+    }
     const { p, n } = await build(next);
     renderer.initTexture(p);
     renderer.initTexture(n);
@@ -718,6 +754,7 @@ function loop(now) {
 
   frame(clamp(gap / 1000, 0, 0.05));
   if (warm < WARM_UP && ++warm === WARM_UP) {
+    map.paint(renderer, beads());
     gate.load(1);
     if (still || linked) opening.skip();
   }
@@ -758,6 +795,9 @@ if (import.meta.env.DEV && location.hash === '#by-hand') {
     resize,
     flood,
     waterPass,
+    model,
+    mini,
+    modelPass,
     built: ready,
     ready: true,
   });
