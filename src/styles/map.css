@@ -1,0 +1,322 @@
+/* The floor plan: in the header, as a mini map, and as the index */
+
+.plan {
+  position: relative;
+  display: block;
+  aspect-ratio: 72.8 / 52.1;
+}
+.plan svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.plan path,
+.plan circle,
+.plan rect {
+  vector-effect: non-scaling-stroke;
+}
+.mass {
+  fill: #11151d;
+  stroke: #ffffff3d;
+}
+.way,
+.space {
+  fill: #04060a;
+}
+.space {
+  fill: color-mix(in srgb, var(--ink) 9%, #04060a);
+  stroke: color-mix(in srgb, var(--ink) 30%, transparent);
+  transition: fill 0.25s;
+}
+.room :is(.line, .fine, .bold) {
+  fill: none;
+  stroke: var(--ink);
+  opacity: 0.55;
+}
+.room .fine {
+  opacity: 0.3;
+}
+.room .bold {
+  stroke-width: 2px;
+}
+.room .solid {
+  fill: var(--ink);
+  opacity: 0.6;
+}
+.room.here .space {
+  fill: color-mix(in srgb, var(--ink) 26%, #04060a);
+}
+.loop {
+  fill: none;
+  stroke: #ffffff59;
+  stroke-dasharray: 1 5;
+  stroke-linecap: round;
+}
+
+#index text {
+  fill: var(--mid);
+  font-size: 0.82px;
+  letter-spacing: 0.05px;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+/* you are here: a point with a cone in the direction you look */
+.you {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+.you::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: -22px;
+  width: 44px;
+  height: 34px;
+  background: linear-gradient(to top, #ffffff80, #fff0);
+  clip-path: polygon(50% 100%, 100% 0, 0 0);
+}
+.you::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  background: #fff;
+  border-radius: 50%;
+}
+
+/* ---------- in the header ---------- */
+
+#open-plan {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+}
+#open-plan > span {
+  padding-block: 3px;
+  white-space: nowrap;
+  color: #787c80;
+  transition: color 0.2s;
+}
+#open-plan .plan {
+  width: 104px;
+  margin-top: 4px;
+  opacity: 0.75;
+  transition: opacity 0.2s;
+}
+#open-plan :is(.line, .fine, .bold, .solid, .loop) {
+  display: none;
+}
+#open-plan .you::before {
+  left: -9px;
+  width: 18px;
+  height: 14px;
+}
+#open-plan .you::after {
+  top: -2.5px;
+  left: -2.5px;
+  width: 5px;
+  height: 5px;
+}
+#open-plan:is(:hover, :focus-visible) {
+  outline: 0;
+}
+#open-plan:is(:hover, :focus-visible) > span {
+  color: var(--ink);
+}
+#open-plan:is(:hover, :focus-visible) .plan {
+  opacity: 1;
+}
+
+/* ---------- while walking ---------- */
+
+#map {
+  position: fixed;
+  right: var(--gap);
+  bottom: calc(var(--gap) + 34px);
+  z-index: 3;
+  display: block;
+  width: clamp(220px, 23vw, 330px);
+  text-align: left;
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 14px;
+  transition:
+    opacity 0.35s,
+    translate 0.35s,
+    visibility 0.35s;
+}
+.walking #map {
+  opacity: 1;
+  visibility: visible;
+  translate: 0;
+}
+#map .plan {
+  background: #030405c7;
+}
+#map .bar {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 8px;
+  color: var(--dim);
+}
+#map b {
+  color: var(--ink);
+  font-weight: inherit;
+}
+#map .fine {
+  display: none;
+}
+
+/* ---------- the index ---------- */
+
+.reading {
+  overflow: hidden;
+}
+#index {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: var(--gap);
+  color: inherit;
+  background: #030405f0;
+  border: 0;
+  overscroll-behavior: contain;
+}
+#index::backdrop {
+  background: none;
+}
+#index[open] {
+  display: grid;
+  grid-template: auto 1fr auto / minmax(210px, 290px) 1fr;
+  gap: 18px clamp(24px, 4vw, 72px);
+  animation: appear 0.35s;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+#index h2 {
+  grid-column: 1 / -1;
+}
+#index form {
+  position: absolute;
+  top: var(--gap);
+  right: var(--gap);
+}
+#index ol {
+  align-self: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: room;
+}
+#index li {
+  counter-increment: room;
+}
+#index li a {
+  display: grid;
+  grid-template-columns: 3em 1fr;
+  padding: 7px 8px;
+  margin-left: -8px;
+  color: var(--mid);
+  transition:
+    background-color 0.18s,
+    color 0.18s;
+}
+#index li a::before {
+  content: '0' counter(room);
+  color: var(--dim);
+  transition: color 0.18s;
+}
+#index li small {
+  grid-column: 2;
+  color: var(--dim);
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+  transition: color 0.18s;
+}
+#index li a:is(.hot, :focus-visible),
+#index li a:is(.hot, :focus-visible) :is(small),
+#index li a:is(.hot, :focus-visible)::before {
+  color: #08090b;
+  outline: 0;
+}
+#index li a:is(.hot, :focus-visible) {
+  background: var(--ink);
+}
+#index .plan {
+  place-self: center;
+  width: min(100%, (100svh - 2 * var(--gap) - 130px) * 1.397);
+}
+#index .room {
+  cursor: pointer;
+}
+#index .room.hot .space {
+  fill: color-mix(in srgb, var(--ink) 52%, #04060a);
+}
+#index .room.hot :is(.line, .fine, .bold, .solid) {
+  opacity: 1;
+}
+#index > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--dim);
+}
+
+/* ---------- small screens ---------- */
+
+@media (max-height: 640px) {
+  #index[open] {
+    overflow-y: auto;
+  }
+  #index li small {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  #open-plan > span {
+    padding-block: 10px;
+    color: var(--ink);
+  }
+  #open-plan :is(.plan, .wide) {
+    display: none;
+  }
+  #index[open] {
+    grid-template: auto auto 1fr / 1fr;
+    align-content: start;
+    gap: 16px;
+    overflow-y: auto;
+  }
+  #index .plan {
+    order: -1;
+    width: 100%;
+    margin-top: 12px;
+  }
+  #index h2 {
+    order: -2;
+    font-size: 44px;
+  }
+  #index ol {
+    align-self: start;
+  }
+  #index li a {
+    padding-block: 10px;
+  }
+  #index > p {
+    display: none;
+  }
+}
+.flat :is(#open-plan, #map, #index) {
+  display: none;
+}

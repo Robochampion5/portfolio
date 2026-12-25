@@ -6,6 +6,7 @@ import { test } from 'node:test';
 globalThis.matchMedia = () => ({ matches: false });
 const { createRide } = await import('../src/ride.js');
 const { roomAt, rooms } = await import('../src/rooms.js');
+const { ROOMS } = await import('../src/ui/plan.js');
 const { createWalk } = await import('../src/walk.js');
 
 const floor = JSON.parse(readFileSync(new URL('../src/assets/floor/floor.json', import.meta.url)));
@@ -24,6 +25,17 @@ function clearance(x, y, z) {
   }
   return least;
 }
+
+test('the plan, the rooms and the building agree with each other', () => {
+  assert.deepEqual(
+    ROOMS.map(({ id }) => id),
+    rooms.map(({ id }) => id),
+  );
+  for (const { id, stage } of rooms) {
+    if (floor.stages[id]) assert.deepEqual(stage, floor.stages[id].slice(0, 3), id);
+    assert.equal(rooms[roomAt(stage[0], stage[2])].id, id);
+  }
+});
 
 test('the camera never comes close to a wall, and never turns its head too fast', () => {
   ride.legs.forEach(({ table, length }, leg) => {
