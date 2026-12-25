@@ -205,8 +205,13 @@ export function buildResume(scene, renderer) {
       renderer.initTexture(page);
       own.uPrinted.value = 1;
     },
-    /* eye: where the visitor is. walking: whether they are on foot. visible: whether they could see the table at all */
-    step(dt, { time, eye, ray, walking, active, visible }) {
+    /*
+      eye      where the visitor is
+      walking  whether they are on foot
+      visible  whether they could see the table at all
+      sees     whether nothing stands between two places
+    */
+    step(dt, { time, eye, ray, walking, active, visible, sees }) {
       for (const mesh of group) mesh.visible = visible;
       const [east, south] = [eye.x - SPOT.x, eye.z - SPOT.z];
       const far = Math.hypot(east, south);
@@ -232,7 +237,8 @@ export function buildResume(scene, renderer) {
         resume.under =
           s > 0 &&
           Math.abs(x + way.x * s) < SHEET.wide / 2 + 0.03 &&
-          Math.abs(y + way.y * s) < SHEET.high / 2 + 0.03;
+          Math.abs(y + way.y * s) < SHEET.high / 2 + 0.03 &&
+          sees(eye, sheet.position);
       }
       own.uHover.value = ease(own.uHover.value, resume.under && !resume.held ? 1 : 0, 8, dt);
       own.uAir.value = clamp(rise);

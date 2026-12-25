@@ -340,7 +340,8 @@ export function buildPosters(scene, renderer) {
   const posters = {
     meshes: [prints, pegs],
     under: null, // the room of the print under the pointer
-    step(dt, { time, camera, ray, active, visible }) {
+    /* sees: whether nothing stands between two places */
+    step(dt, { time, camera, ray, active, visible, sees }) {
       /* they rest while nobody can see them */
       const seen = visible && all.intersectsFrustum(camera);
       prints.visible = pegs.visible = visible;
@@ -367,7 +368,8 @@ export function buildPosters(scene, renderer) {
           if (!hit) return;
           const across = (hit.x - middle.x) * -face.z + (hit.z - middle.z) * face.x;
           const far = hit.distanceTo(camera.position);
-          if (Math.abs(across) < WIDE / 2 && Math.abs(hit.y - middle.y) < TALL / 2 && far < least) {
+          const on = Math.abs(across) < WIDE / 2 && Math.abs(hit.y - middle.y) < TALL / 2;
+          if (on && far < least && sees(camera.position, hit)) {
             least = far;
             best = i;
             finger.copy(hit);

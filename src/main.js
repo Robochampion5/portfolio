@@ -29,6 +29,7 @@ import { skyLight } from './scene/sky.js';
 import { buildTorch } from './scene/torch.js';
 import { buildWater } from './scene/water.js';
 import { createScroll } from './scroll.js';
+import { createSight } from './sight.js';
 import { SEAT } from './table.js';
 import { createBlink } from './ui/blink.js';
 import { decode } from './ui/labels.js';
@@ -155,6 +156,7 @@ const DOORS = [
   ride.crossing(FLOOD, (x, z) => z > GATES[1].z) - FLOOD,
 ];
 const walk = createWalk(floor.boxes);
+const sees = createSight(floor.boxes);
 const rig = createCamera(ride, walk);
 const { camera } = rig;
 const waterPass = water.pass(camera);
@@ -683,6 +685,7 @@ function update(dt) {
     ray,
     active: opening.arrived && pointer.used && !map.open,
     visible: position > FLOOD + 0.25 && position < FLOOD + 2.4,
+    sees,
   });
   paper.step(dt, {
     time,
@@ -691,6 +694,7 @@ function update(dt) {
     walking: walk.me.on,
     active: opening.arrived && pointer.used && !map.open && !resume.open,
     visible: camera.position.x > -6 && camera.position.distanceTo(paper.sheet.position) < 30,
+    sees,
   });
   resume.step(dt, !map.open);
   document.body.classList.toggle('pointing', posters.under !== null || paper.under);
