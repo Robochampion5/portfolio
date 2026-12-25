@@ -174,6 +174,11 @@ const modelPass = model.pass(map.camera, beads);
 const post = buildPost(renderer, scene, camera, waterPass, modelPass);
 particles.start(looks[0], placeOf(rooms[0]));
 
+/* let the graphics card prepare everything now, also what comes much later. Otherwise the ride would stop for it */
+renderer.setRenderTarget(building.mirror);
+for (const stage of [scene, model.scene]) renderer.compile(stage, camera);
+renderer.setRenderTarget(null);
+
 /* ---------- state ---------- */
 
 const scroll = createScroll(
