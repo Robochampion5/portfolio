@@ -10,6 +10,8 @@ const STEP = 0.55; // the highest step you can take
 const PACE = 3.3; // metres per second
 const HURRY = 1.75;
 const TURN = 1.75; // radians per second
+const NECK = 1.2; // radians you can look up and down
+const HAND = 45; // how quickly the view follows the mouse. It hides that a mouse and a screen never tick alike
 const AFLOAT = 1.35; // metres of water that lift you off your feet
 const rad = Math.PI / 180;
 
@@ -18,9 +20,9 @@ const KEYS = {
   arrowup: 'forward',
   s: 'back',
   arrowdown: 'back',
-  a: 'left',
+  a: 'aside-left',
   arrowleft: 'left',
-  d: 'right',
+  d: 'aside-right',
   arrowright: 'right',
 };
 export const isWalkingKey = (e) =>
@@ -119,12 +121,15 @@ export function createWalk(boxes) {
     yaw: 0,
     pitch: 0,
     speed: 0,
+    aside: 0, // the same, to the right
     spin: 0,
+    owed: [0, 0], // radians the mouse has asked for and the view has not turned yet: to the right, and up
     rise: 0, // metres per second, while swimming
     eye: EYE,
     stride: 0,
     bob: 0,
     on: false,
+    looks: false, // the mouse turns the visitor, so A and D step sideways
     hurry: false,
     swims: false,
     lost: 0,
@@ -198,7 +203,8 @@ export function createWalk(boxes) {
       if (inTank() && uniforms.uWater.value - me.base > AFLOAT)
         me.base = me.feet = Math.max(me.base, eye.y - EYE);
       me.eye = eye.y - me.feet;
-      me.speed = me.spin = me.rise = 0;
+      me.speed = me.aside = me.spin = me.rise = 0;
+      me.owed = [0, 0];
       collide(99);
     },
     stop() {
@@ -213,36 +219,53 @@ export function createWalk(boxes) {
       held.delete(KEYS[e.key?.toLowerCase()]);
       me.hurry = e.shiftKey;
     },
+    /* dragging the room along */
     look(dx, dy) {
       me.yaw -= dx;
-      me.pitch = clamp(me.pitch - dy, -0.9, 0.9);
+      me.pitch = clamp(me.pitch - dy, -NECK, NECK);
       me.lost = 0;
+    },
+    /* turning your head with the mouse */
+    turn(right, up) {
+      me.owed[0] += right;
+      me.owed[1] += up;
     },
     step(dt) {
       const go = (held.has('forward') ? 1 : 0) - (held.has('back') ? 0.7 : 0);
-      const turn = (held.has('left') ? 1 : 0) - (held.has('right') ? 1 : 0);
+      const side = (held.has('aside-right') ? 1 : 0) - (held.has('aside-left') ? 1 : 0);
+      const turn = (held.has('left') ? 1 : 0) - (held.has('right') ? 1 : 0) - (me.looks ? 0 : side);
+      const step = me.looks ? side * 0.8 : 0;
+      const both = go && step ? 0.78 : 1; // not faster just because you go two ways at once
+      const follow = 1 - Math.exp(-HAND * dt);
+      const [right, up] = me.owed.map((angle) => angle * follow);
+      me.yaw -= right;
+      me.pitch = clamp(me.pitch + up, -NECK, NECK);
+      me.owed = [me.owed[0] - right, me.owed[1] - up];
       const water = inTank() ? uniforms.uWater.value : -9;
       const bottom = ground(me.x, me.z, me.base);
       me.swims = water - bottom > AFLOAT && water - me.base > AFLOAT - 0.5;
       /* water slows you down, and lets you glide */
       const wade = clamp((water - me.base) / AFLOAT);
       const pace = PACE * (me.hurry ? HURRY : 1) * (1 - 0.42 * wade);
-      me.speed = ease(me.speed, go * pace, (go ? 7 : 11) * (1 - 0.72 * wade), dt);
+      me.speed = ease(me.speed, go * both * pace, (go ? 7 : 11) * (1 - 0.72 * wade), dt);
+      me.aside = ease(me.aside, step * both * pace, (step ? 7 : 11) * (1 - 0.72 * wade), dt);
       me.spin = ease(me.spin, turn * TURN, 10 - 5 * wade, dt);
       me.yaw += me.spin * dt;
-      /* the head comes level again once you walk on. A swimmer keeps looking where they like */
+      /* the head comes level again once you walk on. A swimmer keeps looking where they like, and so does the mouse */
       me.lost += dt;
-      if (me.lost > 0.6 && Math.abs(me.speed) > 0.5 && !me.swims) me.pitch = ease(me.pitch, 0.02, 1.4, dt);
+      if (me.lost > 0.6 && Math.abs(me.speed) > 0.5 && !me.swims && !me.looks)
+        me.pitch = ease(me.pitch, 0.02, 1.4, dt);
 
       const [bx, bz] = [me.x, me.z];
       const along = me.swims ? Math.cos(me.pitch) : 1;
       touched.hard = Math.max(0, touched.hard - dt * 3);
       /* short steps, so that nobody runs through a thin wall */
-      const parts = Math.ceil((Math.abs(me.speed) * dt) / 0.2) || 1;
+      const parts = Math.ceil((Math.hypot(me.speed, me.aside) * dt) / 0.2) || 1;
+      const [s, c] = [Math.sin(me.yaw), Math.cos(me.yaw)];
       for (let i = 0; i < parts; i++) {
         const [x, z] = [me.x, me.z];
-        me.x -= (Math.sin(me.yaw) * me.speed * along * dt) / parts;
-        me.z -= (Math.cos(me.yaw) * me.speed * along * dt) / parts;
+        me.x += ((c * me.aside - s * me.speed * along) * dt) / parts;
+        me.z -= ((s * me.aside + c * me.speed * along) * dt) / parts;
         collide((5 * dt) / parts + 0.02);
         const floor = ground(me.x, me.z, me.base);
         if (me.swims) me.base = Math.max(me.base, floor);
