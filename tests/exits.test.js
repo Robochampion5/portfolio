@@ -129,7 +129,7 @@ test('wherever you stand, you can see a way out', () => {
 });
 
 test('a frame is soft from far away, and brighter the closer you come', () => {
-  assert.ok(brightness(30) > 0.3 && brightness(30) < 0.5);
+  assert.ok(brightness(30) > 0.3 && brightness(30) < 0.7);
   assert.equal(brightness(0), 1);
   for (let metres = 0; metres < 30; metres += 0.5)
     assert.ok(brightness(metres) >= brightness(metres + 0.5), `${metres} m`);

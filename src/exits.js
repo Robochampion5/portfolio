@@ -2,7 +2,7 @@
 import { indexOf, roomAt } from './rooms.js';
 import { lerp, ROUND, smooth } from './scene/shared.js';
 
-const SOFT = 0.42; // how bright a frame is from far away. Close up it is 1
+const SOFT = 0.5; // how bright a frame is from far away. Close up it is 1
 const [FAR, CLOSE] = [11, 2.6]; // metres between which it changes
 export const GAP = 0.05; // metres between the opening and the light around it
 export const OFF = 0.09; // and between the wall and the light

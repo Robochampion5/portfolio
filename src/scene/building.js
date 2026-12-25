@@ -128,7 +128,7 @@ const FRAMES = /* glsl */ `
     d /= size;
     float s = dot(a, d), t = s + size;
     vec3 h = a - d * s;
-    float hh = dot(h, h) + .025, r = sqrt(hh + s * s), q = sqrt(hh + t * t);
+    float hh = dot(h, h) + .035, r = sqrt(hh + s * s), q = sqrt(hh + t * t);
     return max(dot(n, h) / hh * (t / q - s / r) + dot(n, d) * (1. / r - 1. / q), 0.);
   }
   vec3 framesOn(vec3 w, vec3 n) {
@@ -152,9 +152,9 @@ const FRAMES = /* glsl */ `
       }
       if (mark.y > .1) {
         vec3 c = vec3(mark.x, shine.w + .7, OFF + .02) - p;
-        k += lampLine(c - vec3(mark.y, 0., 0.), c + vec3(mark.y, 0., 0.), m) * .45 * uNamed;
+        k += lampLine(c - vec3(mark.y, 0., 0.), c + vec3(mark.y, 0., 0.), m) * .8 * uNamed;
       }
-      sum += shine.rgb * k * smoothstep(8., 4., far) * smoothstep(-.6, -.05, off);
+      sum += shine.rgb * k * exp(-far * .32) * smoothstep(8., 5., far) * smoothstep(-.6, -.05, off);
     }
     return sum;
   }
@@ -237,7 +237,7 @@ const FRAGMENT =
       float q = dot(near, near);
       E += vec3(.85, .95, 1.15) * uEyes * out_ * .021 * (.4 + .6 * max(dot(vN, near) / sqrt(q), 0.)) / (1. + q * .05);
     }
-    E += torchOn(vW, vN) + swarmOn(vW, vN) + framesOn(vW, vN) * .36 * on * uLight;
+    E += torchOn(vW, vN) + swarmOn(vW, vN) + framesOn(vW, vN) * .52 * on * uLight;
 
     #ifdef GROUND_FACE
     // paint on the floor

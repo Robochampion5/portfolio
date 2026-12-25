@@ -5,8 +5,8 @@ import { brightness, exits, GAP, OFF } from '../exits.js';
 import { looks, rooms } from '../rooms.js';
 import { clamp, ease, GLSL, lerp, uniforms } from './shared.js';
 
-const TUBE = 0.026; // radius of the light
-const RAIL = [0.042, 0.052]; // half the width, and the depth, of the black rail it is mounted on
+const TUBE = 0.031; // radius of the light
+const RAIL = [0.048, 0.05]; // half the width, and the depth, of the black rail it is mounted on
 const LINE = 0.011; // and of the line under a name
 const LETTER = 0.44; // size of the letters in metres
 const [UNDER, MIDDLE] = [0.3, 0.77]; // metres from the top of the door to that line, and to the middle of the letters
@@ -26,7 +26,7 @@ function writeNames() {
   pen.fillStyle = '#000';
   pen.fillRect(0, 0, canvas.width, canvas.height);
   pen.fillStyle = '#fff';
-  pen.font = `500 ${size}px "Geist Mono", monospace`;
+  pen.font = `600 ${size}px "Geist Mono", monospace`;
   pen.letterSpacing = `${size * SPACED}px`;
   pen.textBaseline = 'middle';
   const margin = size * 0.1;
@@ -61,6 +61,7 @@ export function buildFrames(scene) {
     return looks[to].ink.clone().multiplyScalar(even);
   });
   const levels = new Float32Array(exits.length);
+  const shine = new Float32Array(exits.length); // the same for its light on the walls, which changes less with the distance
   const own = {
     uNamed: { value: 0 }, // how much of the names shows
     uLevels: { value: levels },
@@ -274,14 +275,16 @@ export function buildFrames(scene) {
             off = length(cameraPosition + d * t - a - u * s);
           // now and then a light runs up both sides, and they meet at the top
           float x = r.x + s, up = min(x, r.y - x), behind = mod(uT * 3.4 + ink.g * 40. + r.y * 7., 27.) - up,
-            run = r.z > ${((TUBE + LINE) / 2).toFixed(3)} ? smoothstep(-.12, .05, behind) * exp(-max(behind, 0.) * 1.5) * step(.001, uT) : 0.;
+            run = r.z > ${((TUBE + LINE) / 2).toFixed(3)} ? smoothstep(-.4, .1, behind) * exp(-max(behind, 0.) * 1.4) * step(.001, uT) : 0.;
           // never thinner than a pixel, or it would flicker from far away
-          float pixel = max(length(dFdx(d)), length(dFdy(d))) * t, thick = max(r.z * (1. + .35 * run), pixel * .75),
+          float pixel = max(length(dFdx(d)), length(dFdy(d))) * t, thick = max(r.z, pixel * .75),
             core = smoothstep(thick + pixel * .7, thick - pixel * .7, off);
           if (core < .002) discard;
           // white in the middle and the pure colour at the rim, like a real one
           float middle = sqrt(max(1. - sq(off / thick), 0.));
-          vec3 col = (ink * (2. + 4. * middle + 7. * run) + .48 * middle * middle + 2.2 * run) * level * mix(r.z / thick, 1., .6);
+          vec3 col = (ink * (2.6 + 5.2 * middle + 9. * run) + .6 * middle * middle + 2.8 * run) * level * mix(r.z / thick, 1., .6);
+          // from close up it covers much more of the picture, and would blind you
+          col /= 1. + r.z / t * 210.;
           gl_FragColor = vec4(edge(col, core) * lit(w) * uLight * veil(w) * (1. - fogAmt(w) * .55), 1.);
         }
       `,
@@ -367,14 +370,20 @@ export function buildFrames(scene) {
     step(dt, eye, named, dim) {
       own.uNamed.value = ease(own.uNamed.value, named, 3, dt);
       exits.forEach((exit) => {
-        const want = brightness(exit.from(eye.x, eye.z)) * dim(exit);
-        levels[exit.index] = levels[exit.index] ? ease(levels[exit.index], want, 4, dt) : want;
+        const { index } = exit;
+        const [near, k] = [brightness(exit.from(eye.x, eye.z)), dim(exit)];
+        const step = levels[index] ? 1 - Math.exp(-4 * dt) : 1;
+        levels[index] += (near * k - levels[index]) * step;
+        shine[index] += (Math.sqrt(near) * k - shine[index]) * step;
       });
       inRoom.forEach((list, i) => {
         list.forEach(({ index }, k) => {
           const { r, g, b } = inks[index];
-          const level = clamp(levels[index]);
-          Object.assign(sets[i].uShine.value[k], { x: r * level, y: g * level, z: b * level });
+          Object.assign(sets[i].uShine.value[k], {
+            x: r * shine[index],
+            y: g * shine[index],
+            z: b * shine[index],
+          });
         });
       });
     },
