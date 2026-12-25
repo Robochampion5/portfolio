@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "test": "node --test",
     "check": "eslint . && prettier --check . && node --test && vite build",
-    "bake": "python3 tools/bake/bake.py"
+    "bake": "python3 tools/bake/bake.py",
+    "robot": "python3 tools/robot/robot.py"
   },
   "dependencies": {
     "three": "0.180.0"
