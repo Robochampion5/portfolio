@@ -9,6 +9,11 @@ into the first.
 
 ![A robot arm printing a pearly ribbon sculpture in a dark concrete hall](public/share.jpg)
 
+![The builder in mid-air: a student in a blue hoodie, with headphones and soles in three colours](docs/builder.jpg)
+
+On foot you are the builder. He runs, jumps, climbs, swims and dives, he puts his hood up when it rains, and he brings
+his own torch for the dark room.
+
 ## The floor
 
 ![The floor as a model: nine rooms, each lit in its own colour](docs/floor.jpg)
@@ -37,17 +42,19 @@ The daylight follows the clock in Bangalore. Add `?time=18:10` to the address to
 
 ### Getting around
 
-| Key                          |                                              |
-| ---------------------------- | -------------------------------------------- |
-| Scroll                       | Ride through the floor, in either direction  |
-| <kbd>W A S D</kbd> or arrows | Walk. Scroll again to carry on with the ride |
-| Look up or down under water  | Swim that way                                |
-| <kbd>Shift</kbd>             | Hurry                                        |
-| Click, while you walk        | Look around with the mouse, like in a game   |
-| Drag                         | Look around while you walk                   |
-| <kbd>M</kbd>                 | Floor plan. Click a room to go there         |
-| <kbd>E</kbd>                 | At the table: read my resume                 |
-| <kbd>F</kbd>                 | Frames per second, and how sharp the picture |
+| Key                          |                                                                         |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| Scroll                       | Ride through the floor, in either direction                             |
+| <kbd>W A S D</kbd> or arrows | Walk. Scroll again to carry on with the ride                            |
+| <kbd>Shift</kbd>             | Run                                                                     |
+| <kbd>Space</kbd>             | Jump. The longer you hold it, the higher. In front of an edge he climbs |
+| <kbd>C</kbd>                 | In the water: dive. <kbd>Space</kbd> brings him up, and then out of it  |
+| Look up or down under water  | Swim that way                                                           |
+| Click, while you walk        | Look around with the mouse, like in a game                              |
+| Drag                         | Look around while you walk                                              |
+| <kbd>M</kbd>                 | Floor plan. Click a room to go there                                    |
+| <kbd>E</kbd>                 | At the table: read my resume                                            |
+| <kbd>F</kbd>                 | Frames per second, and how sharp the picture is                         |
 
 After that click the cursor is a dot in the middle of the screen, and moving the mouse turns you. <kbd>A</kbd> and
 <kbd>D</kbd> then step sideways, a click goes where the dot is, and <kbd>E</kbd> presses the first button of the room
@@ -63,7 +70,7 @@ npm install
 npm run dev      # local server with live reload
 npm run build    # production build in dist/
 npm run preview  # serve that build
-npm test         # walks through the building, floods it, and tests the speed control
+npm test         # runs, jumps and swims through the building, floods it, and tests the speed control
 npm run check    # lint, formatting, tests and build
 ```
 
@@ -79,14 +86,15 @@ src/
   director.js            which room is on: words, flying beads, light, the second drop
   ride.js                the camera's way through all rooms, worked out from the plan
   flight.js              the beads' way to any room: the shortest one through the doors
-  walk.js                walking and swimming: walls, steps, and the space around each sculpture
+  walk.js                the body on foot: running, jumping, climbing, swimming, and everything that stops it
+  moves.js               how his joints move while he does that
   look.js                looking around with the mouse, and when the cursor has to come back
   sight.js               whether you can see something, or a wall is in between
   facing.js              how a sculpture turns to follow you
   flood.js               the stepwell as a tank: when it fills, when its doors open
   exits.js               the ways out of every room: where they are, and where they lead
   table.js               the resume on its table: how it lies, rises and gets into your hands
-  camera.js              rides or walks, and moves smoothly from one to the other
+  camera.js              rides along, or follows him from behind, and moves smoothly from one to the other
   scroll.js, quality.js  scroll position; sharpness traded for speed
   opening/               the drop, holding it, and the clock that starts when it lands
   scene/
@@ -96,6 +104,8 @@ src/
     particles.js         the particle simulation and how each bead is drawn
     shapes.js            the sculptures, as clouds of points
     robot.js             the arm: joints, behaviour, materials
+    character.js         the builder: his clothes, his light, his shadow
+    bits.js              what flies when he moves: pixels from his soles, drops, bubbles, rings on the wet floor
     torch.js, city.js    the torch and its shadows; the GitHub year
     water.js, waves.js   the water: its surface from above and below, natural waves, the light they focus
     spouts.js, gates.js  what fills the stepwell; the glass doors that keep the water in
@@ -104,10 +114,11 @@ src/
     resume.js            the sheet on the table, its shadow, and the sign above the lamp
     fluid.js, post.js    air that the pointer stirs; bloom and colour grade
   ui/                    index and mini map, reading the resume, scroll wheel, labels, readouts, the dot
-tests/                   rides, walks and swims through the building; made-up slow machines
+tests/                   rides, runs, jumps and swims through the building; made-up slow machines
 tools/
   bake/                  the building itself, and the path tracer that computes its light
   robot/                 the model of the robot arm, as a Blender script
+  character/             the model of the builder
   resume.py              turns the PDF of the resume into the sheet on the table
 ```
 
@@ -119,7 +130,8 @@ tools/
    run `npm run bake`. It needs a C compiler, numpy, scipy and opencv-python, and takes about a quarter of an hour.
    `npm test` tells you if a wall is in the way, or if a door leads somewhere else than it says.
 
-`npm run robot` rebuilds the arm (needs `pip install bpy`), and `npm run year` reads the past year from GitHub.
+`npm run robot` rebuilds the arm (needs `pip install bpy`), `npm run character` rebuilds the builder, and `npm run year`
+reads the past year from GitHub.
 
 ### Update the resume
 
@@ -134,6 +146,16 @@ Replace `public/Adarsh_Singh_Resume.pdf` with the new one (a single A4 page) and
 - **Keeping up with you.** The beads take the shortest way through the doors, from wherever they are, so they can turn
   round in the middle of a flight. On foot they set off as soon as you head for a door. If you jump to another room
   they come in from just around the corner, and the sculpture stands after about a second and a half.
+- **The body.** Movement is worked out in steps of a hundredth of a second, so a jump is the same on every screen. He is
+  at full speed after a sixth of a second. You can still jump a moment after you ran off an edge, a jump you ask for a
+  moment too early counts as well, and he falls faster than he rises. Low ledges he takes in his stride, and he pulls
+  himself up on anything up to 1.4 metres above his feet. In the water he drifts, floats and sinks like a body does.
+- **The builder.** 176 small parts on 24 joints, modelled in one script without any 3D program. There are no recorded
+  animations: his feet are put on the ground first and his legs follow, so they never slide, and every pose is mixed from
+  what the body does at that moment. The folds in his hoodie are drawn by the graphics card. He takes a tiny picture of
+  his surroundings, one side in every frame, and that is what lights him.
+- **Camera.** It hangs on an arm behind his right shoulder. The arm gets shorter before it touches a wall, also when you
+  only turn towards one, and it stays on his side of the surface when he swims.
 - **Building.** The plan is a list of boxes in one Python file. The same file feeds the path tracer, the ride, the
   walls you bump into and the lines of light along the edges.
 - **Light.** Daylight, lamps and the glow of the sculptures are traced separately into three small images and mixed
