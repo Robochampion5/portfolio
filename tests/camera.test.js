@@ -133,6 +133,28 @@ test('wherever he goes and wherever you look, the camera is in no wall and sees 
   assert.ok(jumps / frames < 0.003, `it jumps ${share(jumps)}`);
   uniforms.uWater.value = DRY;
 });
+
+test('squeezed into a corner, turning all the way round, the camera still does not look into the wall', () => {
+  /* its nearest plane is 8 cm away. Closer to a wall than that it would look right through it */
+  for (const [x, z] of [
+    [-8.51, -11.27],
+    [-16.01, 4.29],
+    [-6.21, -2.81],
+    [27.14, 16.07],
+    [17.55, 22.6],
+    [34.94, 25.26],
+  ]) {
+    const v = visit({ x, z });
+    v.run(0.5);
+    let least = 9;
+    for (const turn of [6.3, -6.3]) {
+      v.walk.turn(turn, 0);
+      v.run(2.5, { look: () => (least = Math.min(least, clearance(v.rig.camera.position))) });
+    }
+    assert.ok(least > 0.12, `${x}, ${z}: ${(least * 100).toFixed(1)} cm from a wall`);
+  }
+});
+
 test('when he jumps he goes up in the picture, and the camera follows more calmly', () => {
   const v = visit();
   v.run(1);
@@ -174,6 +196,33 @@ test('it is not stuck halfway through the surface of the water, but on his side 
         },
       });
     }
+  }
+  uniforms.uWater.value = DRY;
+});
+
+test('he stays in the picture when he dives, when he comes up again, and wherever you look', () => {
+  const v = visit({ x: 15, z: -20, yaw: -Math.PI / 2, water: TANK.full, base: TANK.full - 1.12 });
+  const seconds = [
+    [1, 0],
+    [1.6, -1],
+    [1.2, 1.2],
+    [1.6, 0.9],
+    [1, -1.1],
+  ];
+  v.down('w');
+  let time = 0;
+  for (const [long, up] of seconds) {
+    let left = 0.6;
+    v.run(long, {
+      look(dt) {
+        if (left > 0) v.walk.turn(0, (up * dt) / 0.6);
+        left -= dt;
+        time += dt;
+        const { x, y, z } = v.seen(v.me.x, v.me.feet + 1, v.me.z);
+        const at = `after ${time.toFixed(2)} s, ${v.me.sunk.toFixed(2)} m down`;
+        assert.ok(z < 1 && Math.abs(x) < 0.8 && Math.abs(y) < 0.98, `${x.toFixed(2)}, ${y.toFixed(2)} ${at}`);
+      },
+    });
   }
   uniforms.uWater.value = DRY;
 });

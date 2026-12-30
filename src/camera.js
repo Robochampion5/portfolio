@@ -35,7 +35,7 @@ export function createCamera(ride, walk, boxes) {
 
   /* ---------- behind him ---------- */
   /* thin things, like a lamp or a sheet of paper, do not count */
-  const { reach, only } = createSight(
+  const { reach, clear, only } = createSight(
     withGlass(boxes).filter(([, , wide, deep, low, high]) => Math.min(wide, deep, (high - low) / 2) > 0.05),
   );
   const around = { x: 1e9, z: 1e9 };
@@ -166,12 +166,17 @@ export function createCamera(ride, walk, boxes) {
     if (wet && dived) want = Math.min(0, level - SURFACE - eye.y);
     else if (wet && me.swims) want = Math.max(0, level + SURFACE - eye.y);
     shift = fresh ? want : ease(shift, want, 9, dt);
+    let nod = 0; // it moves up or down for that, and still looks at him
     if (Math.abs(shift) > 1e-3) {
       to.copy(eye).y += shift + Math.sign(shift) * SKIN;
       const room = reach(eye, to) * (Math.abs(shift) + SKIN) - SKIN;
+      const across = Math.max(0.4, Math.hypot(eye.x - from.x, eye.z - from.z));
+      nod = Math.atan2(eye.y - from.y, across);
       eye.y += Math.sign(shift) * clamp(room, 0, Math.abs(shift));
+      nod -= Math.atan2(eye.y - from.y, across);
     }
     eye.y += bump * smooth(0.4, 1.2, arm);
+    clear(eye, 0.14); // the lens cuts off what is closer than 8 cm, so it would look right through a wall
 
     lens = ease(lens, still ? LENS[0] : lerp(...LENS, smooth(3.8, 6, pace)), fresh ? 1e3 : 3, dt);
     eyes = fresh ? (reading ? 1 : 0) : ease(eyes, reading ? 1 : 0, 7, dt);
@@ -180,7 +185,7 @@ export function createCamera(ride, walk, boxes) {
 
     pose.eye.copy(eye).lerp(to.set(me.x, me.feet + EYE, me.z), eyes);
     pose.yaw = lerp(yaw, me.yaw, eyes);
-    pose.pitch = lerp(pitch - 0.12 * tight, me.pitch, eyes);
+    pose.pitch = lerp(clamp(pitch - 0.12 * tight + nod, -1.4, 1.4), me.pitch, eyes);
     pose.fov = lerp(lens, LENS[0], eyes);
     /* too close to see him well */
     const gap = Math.hypot(pose.eye.x - me.x, (pose.eye.y - me.feet - 1.15) * 0.8, pose.eye.z - me.z);

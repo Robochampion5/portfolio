@@ -41,6 +41,35 @@ export function createSight(boxes) {
 
   const sees = (from, to) => reach(from, to) === 1;
   sees.reach = reach;
+  /* move a place away from whatever is closer to it than some gap, in metres */
+  sees.clear = (at, gap) => {
+    for (let round = 0; round < 3; round++) {
+      let free = true;
+      for (const b of near) {
+        const [dx, dz] = [at.x - b.x, at.z - b.z];
+        const here = [dx * b.c - dz * b.s, at.y - (b.y0 + b.y1) / 2, dx * b.s + dz * b.c];
+        const half = [b.wide, (b.y1 - b.y0) / 2, b.deep];
+        let out = here.map((v, i) => Math.sign(v) * Math.max(0, Math.abs(v) - half[i]));
+        let far = Math.hypot(...out);
+        if (far >= gap) continue;
+        let push = gap - far;
+        if (far < 1e-6) {
+          /* in it: leave by the nearest side */
+          const deep = here.map((v, i) => half[i] - Math.abs(v));
+          const side = deep.indexOf(Math.min(...deep));
+          out = here.map((v, i) => (i === side ? Math.sign(v) || 1 : 0));
+          far = 1;
+          push = deep[side] + gap;
+        }
+        const [u, y, w] = out.map((v) => (v / far) * push);
+        at.x += u * b.c + w * b.s;
+        at.y += y;
+        at.z += -u * b.s + w * b.c;
+        free = false;
+      }
+      if (free) return;
+    }
+  };
   /* from now on only count what is this close to a place. It saves a lot of time */
   sees.only = (x, z, metres) => {
     near = all.filter((b) => Math.hypot(b.x - x, b.z - z) < metres + Math.hypot(b.wide, b.deep));
