@@ -4,7 +4,6 @@ import { clamp, lerp, smooth, vec3 } from './scene/shared.js';
 
 const STEPS = 180; // samples from one stop to the next
 const EYE = 1.7;
-const REACH = 46; // metres the beads can fly. From further away they only show up at the last door
 
 /* distance along a closed line of floor points, and the way back */
 function measure(points) {
@@ -162,33 +161,6 @@ export function createRide(loop, rooms) {
       const [leg, k] = where;
       const t = 0.5 - Math.sin(Math.asin(clamp(1 - 2 * k, -1, 1)) / 3);
       return leg + t;
-    },
-
-    /* the way of the beads from one stage to another, along the same line. stops: number of points to describe it with */
-    flight(from, to, stops) {
-      const [a, b] = [rooms[from].stage, rooms[to].stage];
-      const [ua, ub] = [line.nearest(a[0], a[2]), line.nearest(b[0], b[2])];
-      const ahead = (ub - ua + line.length) % line.length;
-      const sign = ahead < line.length / 2 ? 1 : -1; // the shorter way round
-      const way = sign > 0 ? ahead : line.length - ahead;
-      const jump = way > REACH;
-      const first = jump ? ub - sign * 17 : ua + sign * 3.4;
-      const long = jump ? 17 - 3.4 : Math.max(1, way - 6.8);
-      const points = jump ? [] : [vec3(a[0], a[1] + 3.2, a[2])];
-      const n = Math.max(2, Math.round(long / 1.5));
-      for (let k = 0; k <= n; k++) {
-        const [x, z] = line.at(first + (sign * long * k) / n);
-        points.push(vec3(x, 2.15, z));
-      }
-      points.push(vec3(b[0], b[1] + 3.2, b[2]));
-      const curve = curveThrough(points);
-      const total = curve.getLength();
-      return {
-        points: Array.from({ length: stops }, (_, k) => curve.getPointAt(k / (stops - 1))),
-        seconds: clamp(0.75 + total / 17, 1.2, 3.2),
-        length: total,
-        jump,
-      };
     },
   };
 }

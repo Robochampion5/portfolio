@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createCamera } from './camera.js';
 import { still, touch } from './device.js';
 import { createDirector, placeOf } from './director.js';
+import { createFlights } from './flight.js';
 import { carAt, createFlood, GATES, onRide } from './flood.js';
 import { createLook } from './look.js';
 import { gate } from './opening/gate.js';
@@ -53,6 +54,7 @@ const ABOUT = indexOf('about');
 const FLOOD = indexOf('will-it-sink');
 const NYAYA = indexOf('nyaya-setu');
 const FAR = 1.3; // rooms
+const SOON = 0.5; // seconds
 
 const all = (query) => [...document.querySelectorAll(query)];
 const elements = all('section');
@@ -181,8 +183,7 @@ const map = createMap({
   travel(index) {
     if (walk.me.on) stopWalking();
     scrollTo({ top: scroll.offsetOf(index), behavior: 'instant' });
-    position = scroll.settled(scroll.position());
-    rig.cut(); // nobody sees it, so there is no need to glide there
+    arrive();
   },
 });
 const beads = () => ({ shown: director.shown, busy: particles.busy });
@@ -264,7 +265,13 @@ const opening = createOpening({
     all('header .link, header .btn').forEach(decode);
   },
 });
-const director = createDirector({ particles, ride, opening, onRoom: showRoom });
+const director = createDirector({
+  particles,
+  flights: createFlights(floor, rooms),
+  opening,
+  onRoom: showRoom,
+  seen: canSee,
+});
 
 /* ---------- links to a room ---------- */
 
@@ -477,6 +484,15 @@ function updateOpening(dt) {
   uniforms.uRip.value += dt * (opening.released ? 1 : 1.3 - 7 * opening.hold);
 }
 
+/* in another room, while the picture is black: nobody sees it, so there is no need to glide there */
+function arrive() {
+  position = scroll.settled(scroll.position());
+  if (still) position = Math.round(position) % ROUND;
+  rig.cut();
+  moveCamera(0); // so that the beads know what you are going to see
+  director.jump(Math.round(position) % ROUND, position);
+}
+
 /* follow the scroll. Behind the last room the way leads back to the first one */
 function followScroll(dt) {
   let now = scroll.position();
@@ -488,18 +504,12 @@ function followScroll(dt) {
     now = goal = 0;
   }
   if (still) goal = Math.round(goal) % ROUND;
-  director.ride(dt, now, goal);
   wheel.update(now, director.speed);
 
   /* a jump to a room far away: a short dip to black instead of a dash through walls */
-  if (!blink.running && !wheel.held && Math.abs(goal - position) > (still ? 0.5 : FAR)) {
-    blink.start(() => {
-      position = scroll.settled(scroll.position());
-      if (still) position = Math.round(position) % ROUND;
-      rig.cut();
-    });
-  }
+  if (!blink.running && !wheel.held && Math.abs(goal - position) > (still ? 0.5 : FAR)) blink.start(arrive);
   if (blink.closing) return;
+  director.ride(dt, now, goal);
   position = ease(position, goal, 5.2, dt);
   if (Math.abs(goal - position) < 0.0004) position = goal;
 }
@@ -510,9 +520,23 @@ function walkAround(dt) {
   const room = roomAt(x, z);
   const [sx, , sz] = rooms[room].stage;
   /* at the table the sheet says it all */
-  director.walk(room, Math.hypot(sx - x, sz - z) < (room === FLOOD ? 13 : 9.5) && !paper.near);
+  const near = Math.hypot(sx - x, sz - z) < (room === FLOOD ? 13 : 9.5) && !paper.near;
+  director.walk(room, near, headingFor(room));
   position = ride.nearest(x, z);
   wheel.update(position, 0);
+}
+
+/* the room behind the door that you are about to go through. The beads fly ahead of you */
+function headingFor(room) {
+  const { x, z, yaw, speed, aside } = walk.me;
+  const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+  const soon = {
+    x: x + (aside * c - speed * s) * SOON,
+    y: camera.position.y,
+    z: z - (aside * s + speed * c) * SOON,
+  };
+  const next = roomAt(soon.x, soon.z);
+  return next !== room && sees(camera.position, soon) ? next : room;
 }
 
 /* which room the visitor is in, as a share from 0 to 1 */
@@ -747,10 +771,19 @@ const tank = new THREE.Box3(
 );
 const frustum = new THREE.Frustum();
 const lens = new THREE.Matrix4();
-const inView = (space) =>
-  frustum
-    .setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    .intersectsBox(space);
+const looking = () =>
+  frustum.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+const inView = (space) => looking().intersectsBox(space);
+
+/* whether something is in the picture, and no wall hides all of it: its middle, and metres to its edge */
+const ball = new THREE.Sphere();
+const edge = vec3();
+function canSee(middle, wide) {
+  if (!looking().intersectsSphere(ball.set(middle, wide))) return false;
+  return [0, 1, -1].some((k) =>
+    sees(camera.position, edge.copy(middle).addScaledVector(airPlane.uRt.value, k * wide)),
+  );
+}
 
 /* on fast screens the air and the reflection take turns, so each frame does less */
 const takesTurns = () => quality.rate > 90;

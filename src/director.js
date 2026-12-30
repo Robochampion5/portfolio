@@ -1,21 +1,27 @@
 // Decides which room is on: it changes the words, sends the beads from stage to stage, and lights the rooms.
 import { still } from './device.js';
+import { along, MIDDLE } from './flight.js';
 import { rooms, looks } from './rooms.js';
-import { STOPS } from './scene/particles.js';
 import { clamp, ease, smooth, uniforms, vec3 } from './scene/shared.js';
-import { pacing, ready } from './scene/shapes.js';
+import { pacing, ready as built } from './scene/shapes.js';
 
-const LAST = rooms.length - 1;
+const ROUND = rooms.length;
+const LAST = ROUND - 1;
 const PRINT = 4.8; // seconds the robot needs for the first sculpture
 const HIGH = 4.5; // metres: where the beads gather into a drop
+const PAUSE = 0.25; // seconds between two changes of mind, or a finger that trembles would keep the beads on the spot
 const radians = Math.PI / 180;
 
 export const placeOf = ({ id, stage }) => ({ stage, turn: id === 'parknear' ? 17 * radians : 0 });
 
-export function createDirector({ particles, ride, opening, onRoom }) {
+/*
+  flights  the ways through the building, see flight.js
+  seen     whether the visitor can see a place
+*/
+export function createDirector({ particles, flights, opening, onRoom, seen, ready = built }) {
   const { sim } = particles;
   const lights = rooms.map(() => 0); // how much light each sculpture gives
-  const swarm = vec3();
+  const swarm = vec3(rooms[0].stage[0], rooms[0].stage[1] + MIDDLE, rooms[0].stage[2]); // the middle of the beads
   let wanted = 0; // the room asked for
   let labelled = 0; // the room whose words are on show, or -1
   let shown = 0; // the room the beads are in, or on their way to
@@ -24,6 +30,7 @@ export function createDirector({ particles, ride, opening, onRoom }) {
   let since = 99; // seconds since they set off
   let pulse = 99; // radius of the ring of light they send out when they arrive
   let form = 0; // how much of the first sculpture has been printed
+  let printed = false; // or the visitor did not wait for it
   let again = -1; // seconds into a second drop, after the last room. -1 when there is none
   let goalBefore = 0;
   let before = 0;
@@ -36,13 +43,18 @@ export function createDirector({ particles, ride, opening, onRoom }) {
     onRoom(index);
   }
 
-  function send(to) {
+  /*
+    to another room, from wherever they are at the moment.
+    hurry   0: at leisure. 1: the visitor is already there
+    dark    the picture is black just now
+    home    from the last room to the first: they become a drop, and everything starts again
+  */
+  function send(to, { hurry = 1, dark = false, home = false } = {}) {
     const next = rooms[to].shape;
     if (next === null || to === shown || !opening.arrived || !ready(next)) return;
-    if (particles.busy || (again >= 0 && again < 6)) return; // let them arrive first
-    way = ride.flight(shown, to, STOPS);
+    if (since < PAUSE && !dark) return;
+    way = flights(swarm, to, { hurry, dark, seen });
     particles.show(next, looks[to], placeOf(rooms[to]), way);
-    const home = to === 0 && shown === LAST && !still;
     left = shown;
     shown = to;
     since = 0;
@@ -52,7 +64,10 @@ export function createDirector({ particles, ride, opening, onRoom }) {
     if (home) {
       uniforms.uDropY.value = HIGH;
       uniforms.uHit.value = -1;
-    } else if (to === 0 || left === 0) form = 1;
+    } else {
+      printed = true;
+      form = 1;
+    }
     pacing.slice = 2.5;
   }
 
@@ -81,6 +96,7 @@ export function createDirector({ particles, ride, opening, onRoom }) {
   }
 
   return {
+    swarm,
     get shown() {
       return shown;
     },
@@ -132,36 +148,52 @@ export function createDirector({ particles, ride, opening, onRoom }) {
       wanted = next;
       /* the words change halfway: you read about a room when you are in it */
       if (!passing) label(whole(Math.round(goal)));
-      send(wanted);
+      const steps = Math.abs(wanted - shown);
+      const neighbours = Math.min(steps, ROUND - steps) < 2 || rooms[(wanted + shown) / 2]?.shape === null;
+      send(wanted, {
+        hurry: neighbours ? smooth(0.5, 1.8, speed) : 1,
+        home: goal > LAST && wanted === 0 && shown === LAST && !still,
+      });
     },
-    /* walking: the room you are in is the room that is on */
-    walk(room, near) {
+    /* a jump to another room, while the picture is black. place: where on the ride that is */
+    jump(room, place = room) {
+      goalBefore = before = place;
       speed = 0;
+      passing = false;
       wanted = room;
+      label(room);
+      send(room, { dark: true });
+    },
+    /* walking: the room you are in is the room that is on. next: the one you are about to enter */
+    walk(room, near, next = room) {
+      speed = 0;
+      wanted = next;
       label(near ? room : -1);
-      send(room);
+      send(next);
     },
 
     step(dt, time) {
       since += dt;
       if (opening.time < 0) form = 0;
-      else if (again < 0 && opening.time < 60) form = clamp((opening.time - 1.7) / PRINT);
+      else if (again < 0 && opening.time < 60 && !printed) form = clamp((opening.time - 1.7) / PRINT);
       else if (again < 0) form = 1;
       replay(dt);
       sim.uForm.value = still ? 1 : form;
 
       /* the beads carry light with them */
-      const flying = way && since < way.seconds + 0.7 && since > 0 && !still;
+      const flying = way && since < way.seconds + 0.7 * way.spread && since > 0 && !still;
       const { uSwarm, uSwarmInk, uPulse, uPulseAt } = uniforms;
       if (flying) {
-        const x = clamp((since - 0.42) / way.seconds);
-        const s = x * x * (3 - 2 * x) * (STOPS - 1);
-        const i = Math.min(STOPS - 2, Math.floor(s));
-        swarm.lerpVectors(way.points[i], way.points[i + 1], s - i);
+        const x = clamp((since - 0.42 * way.spread) / way.seconds);
+        along(way.points, x, swarm);
         uSwarm.value.set(swarm.x, swarm.y, swarm.z, smooth(0, 0.12, x) * (1 - smooth(0.86, 1, x)) * 1.9);
         uSwarmInk.value.copy(looks[left].ink).lerp(looks[shown].ink, smooth(0.2, 0.8, x));
-      } else uSwarm.value.w = 0;
-      const landed = !way || since > way.seconds * 0.82 + 0.35;
+      } else {
+        const [x, y, z] = rooms[shown].stage;
+        swarm.set(x, y + MIDDLE, z);
+        uSwarm.value.w = 0;
+      }
+      const landed = !way || since > way.seconds * 0.82 + 0.35 * way.spread;
       if (landed && pulse > 98 && since < 9 && way) {
         pulse = 1;
         uPulseAt.value.set(rooms[shown].stage[0], rooms[shown].stage[1] + 3, rooms[shown].stage[2]);

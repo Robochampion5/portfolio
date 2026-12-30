@@ -3,10 +3,11 @@
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { touch } from '../device.js';
+import { STOPS } from '../flight.js';
 import { indexOf, looks, roomAt, rooms } from '../rooms.js';
 import { DOORS, ROOMS, WAYS } from '../ui/plan.js';
 import { sideOf } from './building.js';
-import { MOTION, STOPS } from './particles.js';
+import { MOTION } from './particles.js';
 import { SIDE, ready } from './shapes.js';
 import { GLSL, TANK, uniforms, vec3 } from './shared.js';
 

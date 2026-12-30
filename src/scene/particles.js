@@ -3,11 +3,11 @@
 import * as THREE from 'three';
 import { still, touch } from '../device.js';
 import { SWAY, towards, turnBy } from '../facing.js';
+import { STOPS } from '../flight.js';
 import { HALF } from './fluid.js';
-import { GLSL, NOZZLES, PITCH, airPlane, uniforms, vec3 } from './shared.js';
+import { GLSL, NOZZLES, PITCH, airPlane, smooth, uniforms, vec3 } from './shared.js';
 import { COUNT, SIDE, randoms, ready } from './shapes.js';
 
-export const STOPS = 16; // points on the way from one room to the next
 export const SWEEPS = 6; // the robot goes across this often to print the first sculpture
 const UP = vec3(0, 1, 0);
 const SIZE = `vec2(${(HALF[0] * 2).toFixed(2)}, ${(HALF[1] * 2).toFixed(2)})`;
@@ -275,10 +275,13 @@ export function buildParticles(scene, renderer) {
     uBoxB: { value: new THREE.Vector4() },
     uRoute: { value: Array.from({ length: STOPS }, () => vec3()) },
     uLong: { value: 0 }, // seconds on the way
+    uSpread: { value: 1 }, // how long it takes until the last one sets off
+    uHurry: { value: 0 }, // 1 when somebody is waiting for them
+    tFrom: { value: null }, // where each bead was when they were called
     uGather: { value: 0 }, // 1 while the beads come together as a drop
     uDropV: { value: 0 }, // its speed
     uWalker: { value: new THREE.Vector4(0, 0, 0, 0) }, // someone walking through the beads, and how much they give way
-    uJump: { value: 0 }, // 1 to start at the beginning of the route instead of on the old stage
+    uJump: { value: 0 }, // 1 if they all start at the beginning of the route
     uFlood: { value: 0 }, // 1 when the car floats in deep water
     /* the robot */
     uNozzle: { value: vec3(0, 6, 0) },
@@ -306,9 +309,9 @@ export function buildParticles(scene, renderer) {
       layout(location = 0) out vec4 oPos;
       layout(location = 1) out vec4 oVel;
       layout(location = 2) out vec4 oNrm;
-      uniform sampler2D tPos, tVel, tRnd, tA, tB, tNA, tNB, tFlow;
+      uniform sampler2D tPos, tVel, tRnd, tA, tB, tNA, tNB, tFlow, tFrom;
       uniform float uT, uDt, uInit, uSnap, uForm, uSince, uStopA, uStopB, uNoise, uFluid, uHold, uHit,
-        uDropY, uPrint, uLong, uJump, uSpray, uGather, uDropV;
+        uDropY, uPrint, uLong, uSpread, uHurry, uJump, uSpray, uGather, uDropV;
       uniform vec2 uTurned;
       uniform vec3 uRt, uUp;
       uniform vec4 uStageA, uStageB, uBoxA, uBoxB, uWalker;
@@ -330,7 +333,7 @@ export function buildParticles(scene, renderer) {
           float heat = P.w, formed = S.w;
           // the change sweeps across the sculpture, and stretches out over a long way
           float sweep = clamp(.5 - (uStopA < .5 ? cos(qa.x) * 1.8 : uStopA > 6.5 ? trefoil(qa.x).x : qa.x) * .2, 0., 1.),
-            delay = .46 * sweep + .24 * R.x + step(.01, uLong) * .50 * R.w;
+            delay = (.46 * sweep + .24 * R.x + step(.01, uLong) * .50 * R.w) * uSpread;
           bool gone = uSince > delay;
           float stop = gone ? uStopB : uStopA;
           vec4 q = gone ? qb : qa, box = gone ? uBoxB : uBoxA;
@@ -346,14 +349,16 @@ export function buildParticles(scene, renderer) {
           }
           // on the way through the doors
           float way = gone && uLong > .01 ? (uSince - delay) / uLong : 1., flying = step(way, .9999);
+          vec3 from = texelFetch(tFrom, id, 0).xyz;
           if (flying > .5) {
-            vec3 n3 = vec3(0.), from = uJump > .5 ? uRoute[0] + (R.xyz - .5) : onStage(pose(qa, n3, uStopA, uT), uStageA);
             was = flight(from, was, max(way - uDt / uLong, 0.), R, uT - uDt);
             goal = flight(from, goal, way, R, uT);
           }
-          if (uJump > .5 && !gone) {
-            goal = was = uRoute[0] + (R.xyz - .5);
-            if (uSince < uDt * 1.5) p = goal;
+          bool around = uJump > .5 && !gone; // still waiting around the corner
+          if (around) goal = was = from;
+          if (uJump > .5 && uSince < uDt * 1.5) {
+            p = from;
+            v = vec3(0.);
           }
           // not printed yet
           still_.xz = rot(stage.w) * still_.xz;
@@ -364,14 +369,14 @@ export function buildParticles(scene, renderer) {
             goal = was = plan.xyz;
           }
           // the sculpture turns towards the visitor, and carries its beads along
-          if (flying < .5 && waiting < .5) {
+          if (flying < .5 && waiting < .5 && !around) {
             mat2 by = rot(gone ? uTurned.y : uTurned.x);
             p.xz = by * (p.xz - stage.xz) + stage.xz;
             v.xz = by * v.xz;
           }
           // how fast its place is moving
           vec3 pull = (goal - was) / max(uDt, .001);
-          pull *= step(length(pull), mix(12., 60., flying));
+          pull *= step(length(pull), mix(12., 120., flying));
           // a few float off the surface
           float drift = step(.93, R.z) * (1. - waiting) * step(q.w, 3.5) * (1. - flying);
           goal += drift * grip(stop)
@@ -392,7 +397,8 @@ export function buildParticles(scene, renderer) {
           vec3 d = goal - p;
           float dist = length(d), far = smoothstep(.35, 1.7, dist) * (1. - waiting) * (1. - flying);
           // steer home, each bead with its own top speed
-          vec3 want = pull + d * min(mix(7.5, 3., drift), mix(mix(4.4, 8., R.y), 22., flying) / (dist + .001));
+          float brisk = 1. + uHurry;
+          vec3 want = pull + d * min(mix(7.5, 3., drift) * brisk, mix(mix(4.4, 8., R.y), 22., flying) * brisk / (dist + .001));
           // fly in arcs
           vec3 off = p - box.xyz;
           want += far * uNoise * (1. - .8 * uPrint)
@@ -410,7 +416,7 @@ export function buildParticles(scene, renderer) {
             float near = length(e);
             want += e / (near + .01) * smoothstep(1.5, .35, near) * 9. * uWalker.w;
           }
-          v += (want - v) * (1. - exp(-uDt * mix(8., 15., R.y)));
+          v += (want - v) * (1. - exp(-uDt * mix(8., 15., R.y) * brisk));
           p += v * uDt;
           // the invisible box: beads stop at the glass and slide along it. Those still on their way in may pass
           off = p - box.xyz;
@@ -464,6 +470,38 @@ export function buildParticles(scene, renderer) {
   );
   quad.frustumCulled = false;
   world.add(quad);
+
+  /* where they all are at the moment they are called: they fly on from there. Around the corner they start as a small cloud */
+  const from = new THREE.WebGLRenderTarget(SIDE, SIDE, {
+    type,
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+    depthBuffer: false,
+  });
+  s.tFrom.value = from.texture;
+  const call = new THREE.Mesh(
+    quad.geometry,
+    new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      uniforms: { tPos: s.tPos, tRnd: rnd, uRoute: s.uRoute, uJump: s.uJump },
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: /* glsl */ `
+        layout(location = 0) out vec4 o;
+        uniform sampler2D tPos, tRnd;
+        uniform vec3 uRoute[${STOPS}];
+        uniform float uJump;
+        void main() {
+          ivec2 id = ivec2(gl_FragCoord.xy);
+          o = vec4(uJump > .5 ? uRoute[0] + texelFetch(tRnd, id, 0).xyz - .5 : texelFetch(tPos, id, 0).xyz, 1.);
+        }
+      `,
+    }),
+  );
+  call.frustumCulled = false;
+  const crowd = new THREE.Scene();
+  crowd.add(call);
 
   /* drawing: each bead is a tiny lit ball */
   const g = new THREE.BufferGeometry();
@@ -665,6 +703,7 @@ export function buildParticles(scene, renderer) {
   shade.frustumCulled = false;
 
   let shown = 0;
+  let hurry = 0;
   const visitor = vec3(0, 0, 1);
   const put = ({ stage: [x, y, z], turn }) => {
     s.uStageB.value.set(x, y, z, towards(visitor.x - x, visitor.z - z));
@@ -683,7 +722,7 @@ export function buildParticles(scene, renderer) {
       u.uSz.value *= on ? 1.3 : 1 / 1.3;
     },
     get busy() {
-      return s.uSince.value < s.uLong.value * 0.9 + 0.7;
+      return s.uSince.value < s.uLong.value * 0.9 + 0.7 * s.uSpread.value;
     },
     /* the very first sculpture. place: { stage: [x, floor, z], turn }, where turn is the angle of its invisible box */
     start(look, place) {
@@ -695,7 +734,7 @@ export function buildParticles(scene, renderer) {
       u.uPaperA.value.copy(look.paper);
       u.uBeadA.value = u.uBeadB.value;
     },
-    /* send the beads to another sculpture; returns false until it has been prepared. way: { points, seconds, jump } */
+    /* send the beads to another sculpture; returns false until it has been prepared. way: see flight.js */
     show(i, look, place, way) {
       const d = ready(i);
       if (!d) return false;
@@ -710,8 +749,14 @@ export function buildParticles(scene, renderer) {
       s.uBoxA.value.copy(s.uBoxB.value);
       put(place);
       s.uLong.value = still ? 0 : way.seconds;
-      s.uJump.value = way.jump ? 1 : 0;
+      s.uSpread.value = way.spread;
+      hurry = way.hurry;
+      s.uJump.value = way.jump && !still ? 1 : 0;
       way.points.forEach((p, k) => s.uRoute.value[k].copy(p));
+      s.tPos.value = now.textures[0];
+      renderer.setRenderTarget(from);
+      renderer.render(crowd, cam);
+      renderer.setRenderTarget(null);
       u.uInkA.value.copy(u.uInkB.value);
       u.uPaperA.value.copy(u.uPaperB.value);
       u.uBeadA.value = u.uBeadB.value;
@@ -737,6 +782,8 @@ export function buildParticles(scene, renderer) {
     step(dt) {
       s.uDt.value = dt;
       s.uSince.value += dt;
+      /* and once they are there they take it easy again */
+      s.uHurry.value = hurry * (1 - smooth(s.uLong.value + 0.8, s.uLong.value + 1.8, s.uSince.value));
       s.tPos.value = now.textures[0];
       s.tVel.value = now.textures[1];
       renderer.setRenderTarget(next);

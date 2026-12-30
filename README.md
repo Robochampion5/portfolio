@@ -78,6 +78,7 @@ src/
   rooms.js               one entry per room: sculpture, colours, where you stand
   director.js            which room is on: words, flying beads, light, the second drop
   ride.js                the camera's way through all rooms, worked out from the plan
+  flight.js              the beads' way to any room: the shortest one through the doors
   walk.js                walking and swimming: walls, steps, and the space around each sculpture
   look.js                looking around with the mouse, and when the cursor has to come back
   sight.js               whether you can see something, or a wall is in between
@@ -130,6 +131,9 @@ Replace `public/Adarsh_Singh_Resume.pdf` with the new one (a single A4 page) and
 - **Beads.** Each bead keeps its position, speed and heat in floating point textures, and a fragment shader moves all
   of them every frame. Between two rooms they follow a curve through the doors in five twisting strands. A sculpture
   that turns towards you carries its beads along like a turntable, so it stays sharp while it moves.
+- **Keeping up with you.** The beads take the shortest way through the doors, from wherever they are, so they can turn
+  round in the middle of a flight. On foot they set off as soon as you head for a door. If you jump to another room
+  they come in from just around the corner, and the sculpture stands after about a second and a half.
 - **Building.** The plan is a list of boxes in one Python file. The same file feeds the path tracer, the ride, the
   walls you bump into and the lines of light along the edges.
 - **Light.** Daylight, lamps and the glow of the sculptures are traced separately into three small images and mixed
