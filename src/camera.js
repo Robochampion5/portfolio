@@ -4,8 +4,8 @@ import { still } from './device.js';
 import { clamp, lerp, smooth, uniforms, vec3 } from './scene/shared.js';
 
 const BLEND = 1.25; // seconds to change between riding and walking
-/* under water on the ride: the camera swims here and looks up at the car */
-const SWIM = { eye: vec3(20.1, 0.75, -14.35), yaw: -0.965, pitch: 0.335, fov: 54 };
+/* under water on the ride: the camera swims here, and has the car in the middle */
+const SWIM = { eye: vec3(19.6, 0.62, -13.8), yaw: -0.969, pitch: 0.075, fov: 52 };
 const near = (a, b) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 export function createCamera(ride, walk) {

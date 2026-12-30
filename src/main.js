@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { createCamera } from './camera.js';
 import { still, touch } from './device.js';
 import { createDirector, placeOf } from './director.js';
-import { createFlood, GATES, onRide } from './flood.js';
+import { carAt, createFlood, GATES, onRide } from './flood.js';
 import { createLook } from './look.js';
 import { gate } from './opening/gate.js';
 import { createOpening } from './opening/opening.js';
@@ -623,7 +623,7 @@ function moveCamera(dt) {
   }
   particles.u.uSz.value = dustSize.value = (view.ratio * view.height) / zoom;
   const [sx, sy, sz] = rooms[director.shown].stage;
-  sheetCentre.set(sx, (director.shown === FLOOD ? Math.max(sy, uniforms.uWater.value) : sy) + 3.1, sz);
+  sheetCentre.set(sx, (director.shown === FLOOD ? carAt(uniforms.uWater.value) : sy) + 3.1, sz);
   /* on the floor plan all sculptures face the same way, straight out of the page */
   if (map.showing) map.camera.getWorldDirection(aside).multiplyScalar(-1e5);
   particles.face(map.showing ? aside : camera.position, dt);
@@ -676,10 +676,7 @@ function updateRain() {
 /* the lift for the sculpture that floats, and room for whoever walks through the beads */
 function placeBeads() {
   const { uStageB, uStageA, uBoxA, uBoxB, uWalker, uFlood } = particles.sim;
-  const height = Math.max(
-    WELL.floor,
-    uniforms.uWater.value - lerp(1.02, 1.45, smooth(-0.9, 0.9, uniforms.uWater.value)),
-  );
+  const height = carAt(uniforms.uWater.value);
   if (director.shown === FLOOD) uStageB.value.y = uBoxB.value.y = height;
   else if (Math.abs(uStageA.value.x - rooms[FLOOD].stage[0]) < 0.1) uStageA.value.y = uBoxA.value.y = height;
   uFlood.value = smooth(-0.9, 0.9, uniforms.uWater.value);

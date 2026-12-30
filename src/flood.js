@@ -1,5 +1,5 @@
 // The stepwell room as a tank. It floods while you are in it, and the water is gone again before a door opens.
-import { clamp, ease, smooth, TANK } from './scene/shared.js';
+import { clamp, ease, smooth, TANK, WELL } from './scene/shared.js';
 
 const FILL = 0.92; // metres per second
 const EMPTY = 2.3;
@@ -35,6 +35,19 @@ export function onRide(place, room, [enter, leave]) {
     1 - smooth(0.41, 0.66, room),
   );
   return { inside, limit, least: inside ? smooth(0.03, 0.33, room) * limit : 0 };
+}
+
+/* the car, in metres above its stage: the space it takes up, wheels to roof */
+export const CAR = { low: 0.6, high: 2.88 };
+const DRAUGHT = 1.02; // how much water it needs to float
+const MIDDLE = (WELL.floor + TANK.full - CAR.low - CAR.high) / 2;
+const SLOW = 0.5; // metres before the middle where it begins to slow down
+
+/* how high its stage is. It lifts off with the water, and stays in the middle of it: as far from the bottom as from the surface */
+export function carAt(level) {
+  const left = MIDDLE - (level - DRAUGHT);
+  const rest = left > SLOW ? left : left < -SLOW ? 0 : (left + SLOW) ** 2 / (4 * SLOW);
+  return Math.max(WELL.floor, MIDDLE - rest);
 }
 
 export function createFlood() {

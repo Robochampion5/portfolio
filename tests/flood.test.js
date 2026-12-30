@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 globalThis.matchMedia = () => ({ matches: false });
-const { createFlood, GATES, onRide, toGate } = await import('../src/flood.js');
+const { CAR, carAt, createFlood, GATES, onRide, toGate } = await import('../src/flood.js');
 const { createRide } = await import('../src/ride.js');
 const { indexOf, rooms } = await import('../src/rooms.js');
-const { TANK, uniforms } = await import('../src/scene/shared.js');
+const { TANK, uniforms, WELL } = await import('../src/scene/shared.js');
 const { createWalk } = await import('../src/walk.js');
 
 const floor = JSON.parse(readFileSync(new URL('../src/assets/floor/floor.json', import.meta.url)));
@@ -122,4 +122,61 @@ test('nobody is kept waiting at a gate for long', () => {
     [28.1, -6],
   ]);
   assert.ok(slow.time < 9 + 24, `${slow.time.toFixed(0)} s`);
+});
+
+test('the car lifts off with the water and stays in the middle of it', () => {
+  const middle = (WELL.floor + TANK.full) / 2;
+  const half = (CAR.low + CAR.high) / 2;
+  assert.equal(carAt(TANK.low), WELL.floor, 'while it is dry, it stands in the well');
+  assert.ok(Math.abs(carAt(TANK.full) + half - middle) < 0.02, 'halfway between the bottom and the surface');
+  let before = WELL.floor;
+  for (let level = TANK.low; level < TANK.full; level += 0.01) {
+    const height = carAt(level);
+    assert.ok(height >= before && height - before < 0.0105, `it jumps at ${level.toFixed(2)}`);
+    assert.ok(height + half <= middle + 0.001, `above the middle at ${level.toFixed(2)}`);
+    before = height;
+  }
+  assert.ok(carAt(1.8) + half > middle - 0.02, 'it is there long before the room is full');
+});
+
+/* across the flooded room, from the west side to the east, straight at the car */
+function crossing(base, pitch = 0) {
+  uniforms.uWater.value = TANK.full;
+  const walk = createWalk(floor.boxes);
+  const { me } = walk;
+  walk.start({ eye: { x: 20.6, y: base + 1.65, z: -18.2 }, yaw: -Math.PI / 2, pitch });
+  me.base = me.feet = base;
+  walk.held.add('forward');
+  const [low, high] = [CAR.low, CAR.high].map((y) => y + carAt(TANK.full));
+  let inside = 0;
+  for (let i = 0; i < 60 * 12 && me.x < 31; i++) {
+    walk.step(1 / 60);
+    if (Math.abs(me.x - 26) > 2.9 || Math.abs(me.z + 18.2) > 2.9) continue;
+    /* from the hips up: that is what a swimmer needs */
+    inside = Math.max(inside, Math.min(me.base + 1.9, high) - Math.max(me.base + 1.15, low));
+  }
+  uniforms.uWater.value = -9;
+  return { me, inside };
+}
+
+test('a swimmer gets below the car and above it, but never into it', () => {
+  for (const [name, base] of [
+    ['below', -1.95],
+    ['above', 2.7],
+  ]) {
+    const { me, inside } = crossing(base);
+    assert.ok(
+      me.x > 30.9 && Math.abs(me.z + 18.2) < 0.3,
+      `${name}: only got to ${me.x.toFixed(1)}, ${me.z.toFixed(1)}`,
+    );
+    assert.ok(inside <= 0.01, `${name}: ${inside.toFixed(2)} m into the car`);
+  }
+  for (const [name, base, pitch] of [
+    ['straight at it', 0.1, 0],
+    ['down onto it', 2.6, -0.5],
+    ['up into it', -1.95, 0.6],
+  ]) {
+    const { inside } = crossing(base, pitch);
+    assert.ok(inside <= 0.05, `${name}: ${inside.toFixed(2)} m into the car`);
+  }
 });

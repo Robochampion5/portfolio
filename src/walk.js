@@ -1,6 +1,6 @@
 // Walking: W A S D or the arrow keys. Walls and sculptures stop you, low steps do not, and in deep water you swim where you look.
 import { still } from './device.js';
-import { GATES } from './flood.js';
+import { CAR, carAt, GATES } from './flood.js';
 import { rooms } from './rooms.js';
 import { clamp, ease, ROUND, TANK, uniforms } from './scene/shared.js';
 
@@ -48,35 +48,37 @@ const SPACES = [
   { ring: [9, 2.2, 21.75, 23.4, -25, 25] },
 ];
 
+const car = SPACES.find(({ id }) => id === 'will-it-sink');
+
 /* the way out of a space, for a body at x, z: [x, z] in metres, or null when they do not touch */
-function outOf({ box, disc, ring }, x, z) {
+function outOf({ box, disc, ring }, x, z, body = BODY) {
   if (box) {
     const [cx, cz, half, turn] = box;
     const [c, s, dx, dz] = [Math.cos(turn), Math.sin(turn), x - cx, z - cz];
     const [u, w] = [dx * c - dz * s, dx * s + dz * c];
     const [ou, ow] = [u - clamp(u, -half, half), w - clamp(w, -half, half)];
     const far = Math.hypot(ou, ow);
-    if (far >= BODY) return null;
+    if (far >= body) return null;
     let push;
-    if (far > 1e-6) push = [(ou / far) * (BODY - far), (ow / far) * (BODY - far)];
-    else if (half - Math.abs(u) < half - Math.abs(w)) push = [Math.sign(u) * (half - Math.abs(u) + BODY), 0];
-    else push = [0, (Math.sign(w) || 1) * (half - Math.abs(w) + BODY)];
+    if (far > 1e-6) push = [(ou / far) * (body - far), (ow / far) * (body - far)];
+    else if (half - Math.abs(u) < half - Math.abs(w)) push = [Math.sign(u) * (half - Math.abs(u) + body), 0];
+    else push = [0, (Math.sign(w) || 1) * (half - Math.abs(w) + body)];
     return [push[0] * c + push[1] * s, -push[0] * s + push[1] * c];
   }
   const [cx, cz, ...rest] = disc ?? ring;
   const [dx, dz] = [x - cx, z - cz];
   const far = Math.hypot(dx, dz) || 1e-6;
-  if (disc) return far < rest[0] + BODY ? [dx, dz].map((v) => (v / far) * (rest[0] + BODY - far)) : null;
+  if (disc) return far < rest[0] + body ? [dx, dz].map((v) => (v / far) * (rest[0] + body - far)) : null;
   const [from, to, first, last] = rest;
-  if (far <= from - BODY || far >= to + BODY) return null;
+  if (far <= from - body || far >= to + body) return null;
   const middle = (first + last) / 2;
   const half = ((last - first) / 2) * rad;
   const angle = Math.atan2(dz, dx) - middle * rad;
   const off = Math.atan2(Math.sin(angle), Math.cos(angle)); // from the middle of the closed part
   const beside = (Math.abs(off) - half) * far; // metres past its end
-  if (beside >= BODY) return null;
-  const [inwards, outwards] = [far - from + BODY, to + BODY - far];
-  const along = BODY - beside;
+  if (beside >= body) return null;
+  const [inwards, outwards] = [far - from + body, to + body - far];
+  const along = body - beside;
   if (along < Math.min(inwards, outwards)) {
     const side = Math.sign(off) || 1;
     return [(-dz / far) * side * along, (dx / far) * side * along];
@@ -171,14 +173,25 @@ export function createWalk(boxes) {
     me.x += ou * b.c + ow * b.s;
     me.z += -ou * b.s + ow * b.c;
   }
+  /*
+    The car hangs in the water. A swimmer lies flat, so there is room to pass below it and above it, and someone who
+    nearly fits is guided past. Returns false when it is in the way
+  */
+  function passCar() {
+    const at = carAt(uniforms.uWater.value);
+    const down = me.base + 1.9 - at - CAR.low; // how far you would have to go down, or up
+    const up = at + CAR.high - me.base - (me.swims ? 1.15 : 0);
+    if (down <= 0 || up <= 0) return true;
+    if (!me.swims || Math.min(down, up) > 0.5) return false;
+    me.base += up < down ? up : -down;
+    return true;
+  }
   /* and out of everything it touches. most: metres that a sculpture may push you at once */
   function collide(most) {
     for (let round = 0; round < 3; round++) {
       for (const space of SPACES) {
-        /* the car floats: you can swim below it */
-        if (space.id === 'will-it-sink' && me.base + 1.9 < uniforms.uWater.value - 0.6) continue;
         const push = outOf(space, me.x, me.z);
-        if (!push) continue;
+        if (!push || (space === car && passCar())) continue;
         const far = Math.hypot(...push);
         const k = Math.min(1, most / far);
         Object.assign(touched, { x: me.x, z: me.z, hard: 1 });
@@ -279,6 +292,7 @@ export function createWalk(boxes) {
         const drift = me.base - floor < 0.75 ? 0.09 : 0;
         me.rise = ease(me.rise, me.speed * Math.sin(me.pitch) + drift, 2.2, dt);
         me.base = clamp(me.base + me.rise * dt, floor, Math.max(floor, water - EYE + 0.24));
+        if (outOf(car, me.x, me.z, BODY - 0.1)) passCar();
       } else {
         /* down a step at once, but not faster than you would fall when the water goes */
         me.rise = 0;

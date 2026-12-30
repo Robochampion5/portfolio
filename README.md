@@ -22,7 +22,7 @@ site: press <kbd>M</kbd> and the building opens up, with everything in it still 
 | About        | The lights go out and your pointer is a torch. The towers are my year on GitHub, one per day   |
 | Nyaya Setu   | Two squares held level by a bridge over black water                                            |
 | Munimji      | Eight ribs that fan out like the awning of a shop                                              |
-| Will It Sink | Glass doors close and the room floods over your head, with the car afloat above you            |
+| Will It Sink | Glass doors close and the room floods over your head, and the car hangs in the middle of it    |
 | Drying line  | Five cloth prints that sway and lead to their rooms. On the table lies my resume, to pick up   |
 | ParkNear     | A car park whose columns slipped off the grid                                                  |
 | Open source  | Two branches that leave the main line and are merged again                                     |
