@@ -87,6 +87,7 @@ src/
   ride.js                the camera's way through all rooms, worked out from the plan
   flight.js              the beads' way to any room: the shortest one through the doors
   walk.js                the body on foot: running, jumping, climbing, swimming, and everything that stops it
+  gaps.js, glass.js      cracks nobody fits through, and the glass in the windows: he bumps into both
   moves.js               how his joints move while he does that
   look.js                looking around with the mouse, and when the cursor has to come back
   sight.js               whether you can see something, or a wall is in between
@@ -95,6 +96,7 @@ src/
   exits.js               the ways out of every room: where they are, and where they lead
   table.js               the resume on its table: how it lies, rises and gets into your hands
   camera.js              rides along, or follows him from behind, and moves smoothly from one to the other
+  arm.js                 what it hangs on behind him: shorter where there are walls, and in time
   scroll.js, quality.js  scroll position; sharpness traded for speed
   opening/               the drop, holding it, and the clock that starts when it lands
   scene/
