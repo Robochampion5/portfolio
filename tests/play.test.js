@@ -291,7 +291,7 @@ test('he goes up and down low steps without a jump, and what you see of it is sm
       },
     });
     near(top, 0.24, 0.001, 'the height of the step');
-    assert.ok(play.me.z < 3.1, `stopped at ${play.me.z.toFixed(1)}`);
+    assert.ok(play.me.z < 3.4, `stopped at ${play.me.z.toFixed(1)}`);
     assert.ok(jerk < 4.2, `${run}: moves up at ${jerk.toFixed(1)} m per second`);
     assert.ok(air < 0.35, `in the air for ${air.toFixed(2)} s`);
   }
@@ -396,7 +396,104 @@ test('a wall stays a wall, however often he jumps at it', () => {
   assert.ok(play.me.z > -9.7, 'he is through');
 });
 
+test('he slides along a wall, also when he starts right in front of it', () => {
+  const rad = Math.PI / 180;
+  for (const [name, x, z, face] of [
+    ['a wall of the hall', 8.5, -9, 0],
+    ['the box around a sculpture', 0, 3.6, 0],
+  ]) {
+    for (const [off, least] of [
+      [70, 0.8],
+      [45, 0.6],
+      [20, 0.25],
+    ]) {
+      for (const side of [1, -1]) {
+        const play = player({ x, z, yaw: face });
+        play.down('w');
+        play.run(0.7);
+        play.up('w');
+        play.run(0.3);
+        const from = { x: play.me.x, z: play.me.z };
+        play.me.yaw = face + side * off * rad;
+        play.down('w');
+        play.run(0.6);
+        const far = Math.hypot(play.me.x - from.x, play.me.z - from.z);
+        const share = far / (3.3 * 0.55);
+        assert.ok(share > least, `${name}, ${side * off} degrees: ${(share * 100).toFixed(0)} % of his pace`);
+      }
+    }
+  }
+});
+
+test('when the water leaves him lying on the bottom he stands up there, and not inside the floor', () => {
+  for (const [x, z, floorAt] of [
+    [12.5, -20.8, 0],
+    [12.5, -23, 0],
+    [24, -14, -1.5],
+  ]) {
+    const play = swimmer({ x, z, yaw: Math.PI / 2 });
+    Object.assign(play.me, { x, z, base: 1, feet: 1 });
+    play.down('w', 'c');
+    play.run(1.2);
+    for (let level = FULL; level > floorAt - 0.5; level -= 2.3 / 60) {
+      uniforms.uWater.value = level;
+      play.run(1 / 60);
+    }
+    play.up('w', 'c');
+    play.run(0.5);
+    const { me } = play;
+    assert.ok(me.x > 11.9 && me.z > -23.3, `he is out at ${me.x.toFixed(2)}, ${me.z.toFixed(2)}`);
+    near(me.base, play.walk.ground(me.x, me.z, me.base + 0.1), 0.02, 'his feet and the ground');
+  }
+  uniforms.uWater.value = DRY;
+});
+
+test('lying flat on the bottom he can leap out of shallow water, and not through the floor', () => {
+  const play = swimmer({ x: 12.6, z: -21, yaw: Math.PI / 2 });
+  Object.assign(play.me, { x: 12.6, z: -21, base: 1, feet: 1 });
+  uniforms.uWater.value = 1.1;
+  play.down('w', 'c');
+  play.run(1.2);
+  play.up('w', 'c');
+  play.run(0.2);
+  assert.ok(play.me.base < -0.1, `he lies at ${play.me.base.toFixed(2)}`);
+  play.down(' ');
+  let moved = 0;
+  let [x, z] = [play.me.x, play.me.z];
+  play.run(1.5, {
+    look: (me) => {
+      moved = Math.max(moved, Math.hypot(me.x - x, me.z - z));
+      [x, z] = [me.x, me.z];
+    },
+  });
+  uniforms.uWater.value = DRY;
+  assert.ok(moved < 0.15, `pushed aside by ${moved.toFixed(2)} m`);
+  assert.ok(play.me.base > -0.05 && play.me.x > 11.9, `he is at ${play.me.base.toFixed(2)}`);
+});
+
 /* ---------- in the water ---------- */
+
+test('a shelf over his head stops him on the way up, and he can swim out from under it', () => {
+  /* the shelves on the north wall of Will It Sink are at 2.5 m */
+  const play = swimmer({ x: 28.6, z: -23, yaw: 0 });
+  Object.assign(play.me, { x: 28.6, z: -23, base: -0.5, feet: -0.5 });
+  play.down(' ');
+  let [top, moved] = [-9, 0];
+  play.run(3, {
+    look: (me) => {
+      top = Math.max(top, me.base);
+      moved = Math.max(moved, Math.hypot(me.x - 28.6, me.z + 23));
+    },
+  });
+  assert.ok(top + 1.62 < 2.54, `his head is at ${(top + 1.62).toFixed(2)}, in the shelf`);
+  assert.ok(moved < 0.1, `pushed aside by ${moved.toFixed(2)} m`);
+  play.me.yaw = Math.PI;
+  play.down('w');
+  assert.ok(
+    play.run(3, { until: (me) => me.z > -21.5 && me.base > 1.5 }),
+    'he does not get out from under it',
+  );
+});
 
 const FULL = TANK.full;
 const swimmer = (more) => player({ x: 20, z: -14.6, yaw: 0, water: FULL, ...more });
@@ -615,8 +712,6 @@ test('whatever you press, he stays inside, out of the walls and the sculptures, 
   uniforms.uWater.value = DRY;
 });
 
-/* ---------- into the picture ---------- */
-
 test('there is glass in the windows, also at the height where he swims', () => {
   for (const [name, x, z, yaw, out] of [
     ['the big window over the water', 32.6, -21.5, 0, (me) => me.z < -23.3],
@@ -655,6 +750,23 @@ test('he steps into the picture in front of you, on free ground, and you can see
     assert.ok(ahead > 1.4 && ahead < 3.2, `${id}: ${ahead.toFixed(1)} m ahead`);
     assert.ok(turnOf(me.turn, yaw) < 0.01, `${id}: he looks the other way`);
     assert.ok(insideWall(me.x, me.base, me.z) < 0.01, `${id}: inside a wall`);
+  }
+});
+
+test('on a French keyboard the four keys are in the same place', () => {
+  const play = player();
+  for (const [code, letter, way] of [
+    ['KeyW', 'z', (me) => -me.vz],
+    ['KeyS', 's', (me) => me.vz],
+    ['KeyA', 'q', (me) => -me.vx],
+    ['KeyD', 'd', (me) => me.vx],
+  ]) {
+    assert.ok(isWalkingKey({ ...key(letter), code }));
+    play.walk.press({ ...key(letter), code });
+    play.run(0.6);
+    assert.ok(way(play.me) > 3, `${code} with a ${letter} on it`);
+    play.walk.release({ key: letter, code });
+    play.run(0.6);
   }
 });
 

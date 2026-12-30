@@ -537,6 +537,7 @@ function followScroll(dt) {
 }
 
 function walkAround(dt) {
+  if (map.open || resume.open) walk.held.clear(); // he waits until you are back
   walk.step(dt);
   const { x, z } = walk.me;
   const room = roomAt(x, z);

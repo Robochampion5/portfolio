@@ -23,6 +23,8 @@ const STOP = 36; // slowing down, once you let go
 const SWERVE = 50; // and to turn round
 const BEND = [15, 9.5]; // radians per second he can turn, walking and running
 const ABOUT = 2.2; // radians. A sharper turn than that means stopping first
+const RUB = 0.06; // seconds that he remembers a wall he touched
+const HEAD_ON = 0.12; // the sine of the angle from which on a wall simply stops him
 
 /* steps and ledges, from the feet */
 const LOW = 0.3; // he just walks up
@@ -46,6 +48,9 @@ const SWIM = 2.3;
 const CRAWL = 3.5; // with Shift
 const DIP = -0.55; // radians. Look down further than that, and he dives from the surface
 
+/* the inner faces of the outer walls. Whatever happens, he does not leave the building */
+const HOUSE = { x0: -35.35, x1: 35.35, z0: -23.3, z1: 26.7 };
+
 const TURN = 1.75; // radians per second, for the view
 const NECK = 1.2; // radians you can look up and down
 const HAND = 45; // how quickly the view follows the mouse. It hides that a mouse and a screen never tick alike
@@ -61,11 +66,13 @@ const KEYS = {
   d: 'aside-right',
   arrowright: 'right',
 };
+/* the same four keys on keyboards where other letters are printed on them */
+const PLACES = { KeyW: 'forward', KeyA: 'aside-left', KeyS: 'back', KeyD: 'aside-right' };
 /* these mean something else until you are on foot */
 const MORE = { ' ': 'jump', c: 'dive', shift: 'hurry' };
 const nameOf = (e, onFoot = true) => {
   const key = e.key?.toLowerCase();
-  return KEYS[key] ?? (onFoot ? MORE[key] : undefined);
+  return PLACES[e.code] ?? KEYS[key] ?? (onFoot ? MORE[key] : undefined);
 };
 export const isWalkingKey = (e, onFoot = false) =>
   !e.metaKey && !e.ctrlKey && !e.altKey && nameOf(e, onFoot) !== undefined;
@@ -209,6 +216,7 @@ export function createWalk(boxes) {
   };
   const touched = { x: 0, z: 0, hard: 0 }; // the last invisible wall you walked into
   const wall = { x: 0, z: 0, hard: 0 }; // the way out of the wall he pushes against, and how hard he does
+  const rub = { x: 0, z: 0, left: 0 }; // the same for everything he can slide along, for a moment longer: seconds
 
   const inside = (b, x, z, more = 0) => {
     const [dx, dz] = [x - b.cx, z - b.cz];
@@ -274,6 +282,7 @@ export function createWalk(boxes) {
       me.vz += nz * into;
     }
     if (into >= wall.hard) Object.assign(wall, { x: nx, z: nz, hard: Math.max(into, 1e-3) });
+    if (into > 0) Object.assign(rub, { x: nx, z: nz, left: RUB });
   }
   /*
     The car hangs in the water. A swimmer lies flat, so there is room to pass below it and above it, and someone who
@@ -308,14 +317,26 @@ export function createWalk(boxes) {
         if (into > 0) {
           me.vx += (push[0] / far) * into;
           me.vz += (push[1] / far) * into;
+          Object.assign(rub, { x: push[0] / far, z: push[1] / far, left: RUB });
         }
       }
     }
+    me.x = clamp(me.x, HOUSE.x0 + WIDE, HOUSE.x1 - WIDE);
+    me.z = clamp(me.z, HOUSE.z0 + WIDE, HOUSE.z1 - WIDE);
     if (me.swims || !tight) return;
     /* between a step and a sculpture there can be too little room to stand. Then he stays on the step */
     for (const b of around(me.x, me.z))
       if (b.solid && b.y1 > me.base + low && b.y1 < me.base + REACH && inside(b, me.x, me.z, WIDE - 0.12))
         snap(b.y1);
+  }
+  /* something above his head stops him on the way up. before: where his feet were */
+  function bump(before) {
+    for (const b of around(me.x, me.z)) {
+      if (!b.solid || b.y0 < before + TALL - 0.02 || b.y0 >= me.base + TALL || !inside(b, me.x, me.z, 0.18))
+        continue;
+      me.base = b.y0 - TALL;
+      me.vy = Math.min(0, me.vy);
+    }
   }
   /* in short steps, so that nobody runs through a thin wall */
   function move(h, low) {
@@ -329,9 +350,25 @@ export function createWalk(boxes) {
 
   /* ---------- on the ground ---------- */
 
-  /* the speed over the floor. wish: the direction you ask for, or null */
-  function stride(h, wish) {
-    const pace = (me.hurry ? RUN : PACE) * (1 - 0.42 * me.wade) * (me.heavy > 0 ? 0.4 : 1);
+  /* what a wall leaves over of the direction you ask for: he slides along it, and does not stick to it */
+  const slide = { x: 0, z: 0 };
+  function along(wish) {
+    const into = rub.left > 0 ? wish.x * rub.x + wish.z * rub.z : 0;
+    if (into > -0.02) return 1;
+    slide.x = wish.x - into * rub.x;
+    slide.z = wish.z - into * rub.z;
+    return Math.hypot(slide.x, slide.z);
+  }
+
+  /* the speed over the floor. asks: the direction you ask for, or null */
+  function stride(h, asks) {
+    const free = asks ? along(asks) : 1;
+    const wish = free < 1 && free > HEAD_ON ? slide : asks;
+    const pace =
+      (me.hurry ? RUN : PACE) *
+      (1 - 0.42 * me.wade) *
+      (me.heavy > 0 ? 0.4 : 1) *
+      (free > HEAD_ON ? free ** 0.7 : 0);
     let speed = Math.hypot(me.vx, me.vz);
     let way = speed > 0.05 ? Math.atan2(-me.vx, -me.vz) : me.turn;
     let brakes = 0;
@@ -357,14 +394,14 @@ export function createWalk(boxes) {
     else if (me.aims !== null) me.turn += short(me.aims - me.turn) * (1 - Math.exp(-4 * h));
   }
 
-  function jump(speed) {
+  function jump(speed, name = 'jump') {
     me.vy = speed;
     me.floor = false;
     me.leaps = true;
     me.asked = me.late = me.air = 0;
     me.from = me.base;
     me.swing = Math.hypot(me.vx, me.vz);
-    walk.tell(me.swims ? 'leap' : 'jump', clamp(me.swing / RUN));
+    walk.tell(name, clamp(me.swing / RUN));
   }
   function land(height) {
     const hard = -me.vy;
@@ -426,15 +463,7 @@ export function createWalk(boxes) {
     }
     const before = me.base;
     me.base += rise;
-    if (rise > 0) {
-      /* something above his head */
-      for (const b of around(me.x, me.z)) {
-        if (!b.solid || b.y0 < before + TALL - 0.02 || b.y0 >= me.base + TALL || !inside(b, me.x, me.z, 0.18))
-          continue;
-        me.base = b.y0 - TALL;
-        me.vy = Math.min(0, me.vy);
-      }
-    }
+    if (rise > 0) bump(before);
     move(h, 0.1);
     if (me.vy <= 0) {
       const floor = support(me.x, me.z, Math.max(before, me.base) + 0.1);
@@ -508,6 +537,14 @@ export function createWalk(boxes) {
     if (hard > 0.5) walk.tell('splash', hard);
   }
 
+  /* he swims no longer. Flat in the water he can be a little lower than the ground */
+  function upright() {
+    me.swims = false;
+    const floor = ground(me.x, me.z, me.base + 0.6);
+    if (me.base < floor) snap(floor);
+    return floor;
+  }
+
   function swimming(h, wish, water, go) {
     const afloat = water - CHIN; // his feet, while he floats
     const sunk = afloat - me.base;
@@ -519,8 +556,8 @@ export function createWalk(boxes) {
     const pace = me.hurry ? CRAWL : SWIM;
 
     if (me.asked > 0 && sunk < 0.3 && !me.pop) {
-      jump(4.9);
-      me.swims = false;
+      upright();
+      jump(4.9, 'leap');
       return;
     }
     const flat = wish ? Math.cos(slope) * pace : 0;
@@ -544,7 +581,9 @@ export function createWalk(boxes) {
     me.lie = ease(me.lie, wish || Math.abs(me.vy) > 1 ? 1 : 0, 3.2, h);
 
     move(h, 0.6);
+    const before = me.base;
     me.base += me.vy * h;
+    if (me.vy > 0) bump(before);
     /* flat in the water he can get closer to the bottom than on his feet */
     if (outOf(car, me.x, me.z, BODY - 0.1)) passCar();
     if (me.base > afloat + 0.1) {
@@ -575,6 +614,7 @@ export function createWalk(boxes) {
     me.asked = Math.max(0, me.asked - h);
     me.heavy = Math.max(0, me.heavy - h);
     me.hit = ease(me.hit, 0, 7, h);
+    rub.left = Math.max(0, rub.left - h);
     wall.hard = 0;
     if (me.climb) {
       climbing(h);
@@ -585,8 +625,7 @@ export function createWalk(boxes) {
     const floor = ground(me.x, me.z, me.base + (me.swims ? 0.6 : 0.1));
     const deep = water - floor;
     if (me.swims && deep < AFLOAT - 0.1) {
-      me.swims = false;
-      me.floor = me.base <= floor + 0.02;
+      me.floor = me.base <= upright() + 0.02;
       me.from = me.base;
       me.air = 0;
     } else if (!me.swims && me.floor && deep > AFLOAT) dive(0);
