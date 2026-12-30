@@ -152,8 +152,8 @@ function crossing(base, pitch = 0) {
   for (let i = 0; i < 60 * 12 && me.x < 31; i++) {
     walk.step(1 / 60);
     if (Math.abs(me.x - 26) > 2.9 || Math.abs(me.z + 18.2) > 2.9) continue;
-    /* from the hips up: that is what a swimmer needs */
-    inside = Math.max(inside, Math.min(me.base + 1.9, high) - Math.max(me.base + 1.15, low));
+    /* he lies flat in the water, at the height of his chest */
+    inside = Math.max(inside, Math.min(me.base + 1.3, high) - Math.max(me.base + 0.6, low));
   }
   uniforms.uWater.value = -9;
   return { me, inside };

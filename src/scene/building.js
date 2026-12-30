@@ -3,7 +3,18 @@ import * as THREE from 'three';
 import { touch } from '../device.js';
 import { GAP, OFF } from '../exits.js';
 import { roomAt, rooms } from '../rooms.js';
-import { ARM_SHADE, GLSL, LAMP_LINE, NOZZLES, PITCH, ROUND, TANK, uniforms, vec3 } from './shared.js';
+import {
+  ARM_SHADE,
+  BODY_SHADE,
+  GLSL,
+  LAMP_LINE,
+  NOZZLES,
+  PITCH,
+  ROUND,
+  TANK,
+  uniforms,
+  vec3,
+} from './shared.js';
 
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
 const attr = (g, name, a, size) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, size));
@@ -118,7 +129,7 @@ const VERTEX = /* glsl */ `
 `;
 
 /* the light of the frames around the doors of this room, see scene/frames.js */
-const FRAMES = /* glsl */ `
+export const FRAMES = /* glsl */ `
   uniform vec4 uFeet[MOST], uShine[MOST], uSign[MOST];
   uniform float uNamed;
   ${LAMP_LINE}
@@ -154,6 +165,7 @@ const FRAMES = /* glsl */ `
 const FRAGMENT =
   GLSL +
   ARM_SHADE +
+  BODY_SHADE +
   FRAMES +
   /* glsl */ `
   uniform sampler2D tS, tL, tG, tC, tR, tPaint, tMarks;
@@ -218,7 +230,9 @@ const FRAGMENT =
     // lamps breathe and flicker a little
     float flame = texture2D(tC, vec2((vW.x + vW.z) * .23, vW.y * .10 - uT * .045)).r / .62, out_ = blackout(vW);
     L *= 1. + .16 * sin(uT * 1.1 + vW.z * .55 + vW.x * .8) + .42 * (flame - 1.);
-    vec3 A = (uSky * S + uLamp * L) * out_, ink = inkAt(vW.xz + vN.xz * 1.7);
+    vec2 body = bodyShade(vW, vN);
+    G *= body.x * body.y;
+    vec3 A = (uSky * S + uLamp * L) * out_ * body.x, ink = inkAt(vW.xz + vN.xz * 1.7);
     float gone = passed(vW), early = step(uWave, 95.), on = mix(1., smoothstep(0., .8, gone), early),
       lu = dot(A, vec3(.3, .6, .1));
     // dark corners stay dark on the ride. On foot the eyes get used to them
@@ -228,7 +242,7 @@ const FRAGMENT =
       float q = dot(near, near);
       E += vec3(.85, .95, 1.15) * uEyes * out_ * .021 * (.4 + .6 * max(dot(vN, near) / sqrt(q), 0.)) / (1. + q * .05);
     }
-    E += torchOn(vW, vN) + swarmOn(vW, vN) + framesOn(vW, vN) * .52 * on * uLight;
+    E += torchOn(vW, vN) + swarmOn(vW, vN) + framesOn(vW, vN) * .52 * on * uLight * body.x;
 
     #ifdef GROUND_FACE
     // paint on the floor
@@ -243,7 +257,7 @@ const FRAGMENT =
         // the lamps and the daylight lose their red first
         E *= mix(vec3(1.), exp(-deep * vec3(.34, .10, .06)), .8);
         float net = caustic(vW, deep);
-        E += fromAbove(deep) * (.30 + net) * (.26 + .74 * max(vN.y, 0.)) * 1.25 + poolLight(vW, vN) * (.70 + .30 * min(net, 3.));
+        E += fromAbove(deep) * (.30 + net) * (.26 + .74 * max(vN.y, 0.)) * 1.25 * body.x + poolLight(vW, vN) * (.70 + .30 * min(net, 3.)) * body.x;
         tone = mix(tone, .62, .15);
       } else {
         // wet for a while after the water has gone, and light from the waves on the walls and the ceiling

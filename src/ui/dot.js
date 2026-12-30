@@ -6,7 +6,10 @@ const $ = (query) => document.querySelector(query);
 export function createDot(look) {
   const dot = $('#dot');
   const hint = $('#hint');
-  const how = $('#map .how');
+  const [how, up, fast] = ['.how', '.up', '.fast'].map((name) => $(`#map ${name}`));
+  const say = (el, words) => {
+    if (el.textContent !== words) el.textContent = words;
+  };
   let click = null; // where it was
   let on = false;
 
@@ -19,11 +22,12 @@ export function createDot(look) {
 
   return {
     start,
-    /* quiet: there is something else to say */
-    step(quiet) {
+    /* quiet: there is something else to say. swims: some keys do something else in the water */
+    step(quiet, swims) {
       hint.classList.toggle('on', look.hint && !quiet);
-      const words = look.on ? 'Esc: cursor' : look.possible ? 'Click: look' : 'Drag: look';
-      if (how.textContent !== words) how.textContent = words;
+      say(how, look.on ? 'Esc: cursor' : look.possible ? 'Click: look' : 'Drag: look');
+      say(up, swims ? 'Space: up' : 'Space: jump');
+      say(fast, swims ? 'C: down' : 'Shift: run');
       if (on === look.on) return;
       on = look.on;
       document.body.classList.toggle('looking', on);

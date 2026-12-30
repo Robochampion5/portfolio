@@ -13,6 +13,7 @@ import { createRide } from './ride.js';
 import { indexOf, looks, roomAt, rooms } from './rooms.js';
 import { buildAir } from './scene/air.js';
 import { buildBuilding, dustSize } from './scene/building.js';
+import { buildCharacter } from './scene/character.js';
 import { buildCity, total } from './scene/city.js';
 import { buildFluid, HALF } from './scene/fluid.js';
 import { buildFrames } from './scene/frames.js';
@@ -161,8 +162,9 @@ const DOORS = [
 ];
 const walk = createWalk(floor.boxes);
 const sees = createSight(floor.boxes);
-const rig = createCamera(ride, walk);
+const rig = createCamera(ride, walk, floor.boxes);
 const { camera } = rig;
+const character = buildCharacter(scene, renderer, { concrete: baked.concrete, frames });
 const waterPass = water.pass(camera);
 const model = buildModel(floor, building, (small) =>
   [
@@ -170,6 +172,7 @@ const model = buildModel(floor, building, (small) =>
     city.mesh,
     posters.meshes[0],
     paper.sheet,
+    walk.me.on ? character.mesh : null,
     small && Math.hypot(camera.position.x, camera.position.z) > 34 ? null : robot.group,
   ].filter(Boolean),
 );
@@ -262,6 +265,7 @@ const opening = createOpening({
     quality.ignoreFrames(40);
     showRoom(director.labelled);
     if (location.hash === '#resume') resume.show(false);
+    if (!touch) character.load(); // a phone gets him when somebody walks there with a keyboard
     all('header .link, header .btn').forEach(decode);
   },
 });
@@ -306,7 +310,9 @@ document.addEventListener('click', (e) => {
 
 function startWalking() {
   rig.from();
-  walk.start(rig.pose);
+  walk.meet(rig.pose);
+  character.load();
+  document.activeElement?.blur?.(); // or the space bar would press the last button again
   document.body.classList.add('walking');
 }
 
@@ -329,13 +335,16 @@ addEventListener('keydown', (e) => {
   }
   if (resume.open) return;
   if (e.key === 'Escape' && walk.me.on && !look.escape()) stopWalking();
-  if (!isWalkingKey(e)) return;
+  if (!isWalkingKey(e, walk.me.on)) return;
+  if (e.key === ' ' && e.target.closest?.('a, button')) document.activeElement.blur(); // it is for jumping now
   e.preventDefault();
   if (!walk.me.on) startWalking();
   walk.press(e);
 });
 addEventListener('keyup', (e) => {
-  if (e.key && isWalkingKey(e)) walk.release(e);
+  if (!e.key || !isWalkingKey(e, walk.me.on)) return;
+  if (walk.me.on && !resume.open && !map.open) e.preventDefault();
+  walk.release(e);
 });
 addEventListener('blur', () => walk.held.clear());
 for (const name of ['wheel', 'touchmove']) {
@@ -362,9 +371,11 @@ const resume = createResume({
   /* to the table */
   come() {
     const { me } = walk;
-    before = { on: me.on, x: me.x, z: me.z, base: me.base, feet: me.feet, yaw: me.yaw, pitch: me.pitch };
+    before = { on: me.on, x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, turn: me.turn };
+    Object.assign(before, { base: me.base, feet: me.feet, floor: me.floor, swims: me.swims });
     if (!me.on) startWalking();
-    Object.assign(me, SEAT, { base: 0, feet: 0, speed: 0, spin: 0 });
+    const { x, z, yaw, pitch } = SEAT;
+    walk.start({ eye: { x, y: 0, z }, yaw, pitch });
     paper.call();
     rig.cut();
   },
@@ -394,7 +405,7 @@ const look = createLook({
   canvas: renderer.domElement,
   walk,
   pointer,
-  pose: rig.pose,
+  pose: rig.view,
   busy: () => map.open || resume.open,
 });
 const dot = createDot(look);
@@ -469,6 +480,14 @@ addEventListener('pointerup', (e) => {
 
 /* ---------- one frame ---------- */
 
+/* where the visitor is: on foot not the camera, but the character in front of it */
+const visitor = vec3();
+function findVisitor() {
+  const { me } = walk;
+  if (me.on) visitor.set(me.x, me.feet + 1.26, me.z);
+  else visitor.copy(camera.position);
+}
+
 /* the opening, in seconds after the drop lands: lines run out, the building turns solid, the robot wakes up and prints */
 function updateOpening(dt) {
   opening.step(dt);
@@ -528,15 +547,10 @@ function walkAround(dt) {
 
 /* the room behind the door that you are about to go through. The beads fly ahead of you */
 function headingFor(room) {
-  const { x, z, yaw, speed, aside } = walk.me;
-  const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
-  const soon = {
-    x: x + (aside * c - speed * s) * SOON,
-    y: camera.position.y,
-    z: z - (aside * s + speed * c) * SOON,
-  };
+  const { x, z, vx, vz } = walk.me;
+  const soon = { x: x + vx * SOON, y: visitor.y, z: z + vz * SOON };
   const next = roomAt(soon.x, soon.z);
-  return next !== room && sees(camera.position, soon) ? next : room;
+  return next !== room && sees(visitor, soon) ? next : room;
 }
 
 /* which room the visitor is in, as a share from 0 to 1 */
@@ -545,6 +559,7 @@ function inside(index, before, after) {
   return position > index - before && position < index + after ? 1 : 0;
 }
 
+const held = { yaw: 0, pitch: 0, on: 0 }; // the torch in his hand
 function updateLight(dt) {
   skyLight(uniforms.uSky.value);
   uniforms.uEyes.value = ease(uniforms.uEyes.value, walk.me.on ? 1 : 0, 1.6, dt);
@@ -559,24 +574,37 @@ function updateLight(dt) {
     if (pointer.used && (!touch || performance.now() - pointer.moved < 3500)) spot.set(pointer.x, pointer.y);
     else spot.set(Math.sin(time * 0.43) * 0.5 + 0.16, Math.sin(time * 0.61 + 1) * 0.34 + 0.08);
     ray.setFromCamera(spot, camera);
-    /* held to the side, so that you can see the shadows. Closer when you walk, or it could end up inside a wall */
-    const arm = walk.me.on ? 0.3 : 1;
-    const from = hit
-      .copy(camera.position)
-      .addScaledVector(airPlane.uRt.value, 0.85 * arm)
-      .addScaledVector(airPlane.uUp.value, -0.5 * arm);
-    torch.step(from, ray.ray.at(11, aside), on, dt);
-  }
+    if (walk.me.on && character.shows) {
+      /* he holds it in his right hand, and points at whatever is under the pointer */
+      const far = 30 * sees.reach(camera.position, ray.ray.at(30, aside));
+      ray.ray.at(Math.max(far, 4.5), aside);
+      character.where('beam', hit);
+      const [dx, dy, dz] = [aside.x - visitor.x, aside.y - visitor.y + 0.3, aside.z - visitor.z];
+      Object.assign(held, { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)), on });
+    } else {
+      /* held to the side, so that you can see the shadows. Closer when you walk, or it could end up inside a wall */
+      const arm = walk.me.on ? 0.3 : 1;
+      hit
+        .copy(camera.position)
+        .addScaledVector(airPlane.uRt.value, 0.85 * arm)
+        .addScaledVector(airPlane.uUp.value, -0.5 * arm);
+      ray.ray.at(11, aside);
+      held.on = 0;
+    }
+    torch.step(hit, aside, on, dt);
+  } else held.on = 0;
+  /* standing still, he turns to where he points */
+  walk.me.aims = held.on > 0.5 ? held.yaw : null;
 }
 
 /* the frames around the doors. A door that is shut has a dim one, and in the dark room a little light is enough */
 function updateFrames(dt) {
   const riding = !walk.me.on;
-  const { x, z } = camera.position;
+  const { x, z } = visitor;
   /* on the ride the names are only there between two stops, where they do not get in the way of the words */
   const index = position % ROUND;
   const named = riding ? smooth(0.1, 0.3, Math.abs(index - Math.round(index))) : 1;
-  frames.step(dt, camera.position, named, ({ room, to, from }) => {
+  frames.step(dt, visitor, named, ({ room, to, from }) => {
     const shut = room === FLOOD || to === FLOOD ? 1 - flood.open : 0;
     const dim = (1 - 0.7 * shut) * (room === ABOUT ? 1 - 0.5 * uniforms.uDark.value : 1);
     return riding ? dim * lerp(0.2, 0.7, smooth(2, 8, from(x, z))) : dim;
@@ -584,14 +612,13 @@ function updateFrames(dt) {
 }
 
 /* the stepwell floods while you are there, by itself, and faster if you scroll. The water is gone before a door opens */
+const inTank = ({ x, z }) => x > TANK.x0 && x < TANK.x1 && z > TANK.z0 && z < TANK.z1;
 function updateWater(dt) {
-  const { x, y, z } = camera.position;
-  const wet = x > TANK.x0 && x < TANK.x1 && z > TANK.z0 && z < TANK.z1;
   const rules = walk.me.on
-    ? { inside: wet, walking: walk.me.going }
+    ? { inside: inTank(visitor), walking: walk.me.going }
     : onRide(position - FLOOD, scroll.position() - FLOOD, DOORS);
   if (still) rules.inside = false;
-  flood.step(dt, { ...rules, eye: camera.position });
+  flood.step(dt, { ...rules, eye: visitor });
   walk.gate = flood.open;
 
   uniforms.uWater.value = flood.level;
@@ -604,13 +631,14 @@ function updateWater(dt) {
     uniforms.uSpill.value.setComponent(i * 2, far);
     uniforms.uSpill.value.setComponent(i * 2 + 1, k);
   });
-  const under = wet && y < flood.level;
+  const under = inTank(camera.position) && camera.position.y < flood.level;
   if (uniforms.uDive.value && !under) post.lens.value = 1;
   else post.lens.value = under ? 0 : Math.max(0, post.lens.value - dt / 3.2);
   uniforms.uDive.value = under ? 1 : 0;
 }
 
 let swim = 0; // how far the camera has swum out into the flooded stepwell
+let beside = 0; // how much room the words get beside the sculpture, or beside the character
 function moveCamera(dt) {
   const follow = Math.min(1, dt * 2.6);
   pointer.slowX += (pointer.x - pointer.slowX) * follow;
@@ -626,15 +654,18 @@ function moveCamera(dt) {
   const edge = Math.min(index, 1) * (1 - smooth(LAST - 1, LAST, index)); // no words beside the first and the last sculpture
   const ending = smooth(LAST - 1, LAST, index) * (1 - smooth(LAST + 0.1, LAST + 0.5, index));
   const side = walk.me.on ? 0 : smooth(0, 1, edge) * smooth(0.5, 0.2, Math.abs(index - Math.round(index)));
+  const words = walk.me.on ? (director.labelled > 0 && director.labelled < LAST ? 0.5 : 0) : side;
+  beside = dt ? ease(beside, words, walk.me.on ? 2.4 : 6, dt) : words;
   const { wide, zoom } = rig.step(dt, {
     position,
     pointer,
     time,
     view,
     swim,
-    words: side,
+    words: beside,
     narrowWords: (0.08 + 0.05 * side) * (1 - away) * (walk.me.on ? 0 : 1),
     away,
+    reading: resume.open,
   });
   post.text.set(wide ? Math.max(side, ending) : 0, (wide ? 0.15 : 1) * (1 - away) * (walk.me.on ? 0.4 : 1));
 
@@ -689,7 +720,7 @@ function pressBox(dt) {
 
 function updateRain() {
   const { uRainAt, uRain, uRainWide } = particles.shower;
-  const here = roomAt(camera.position.x, camera.position.z);
+  const here = roomAt(visitor.x, visitor.z);
   const quiet = ['start', 'about', 'line'].includes(rooms[here].id);
   uRainAt.value.set(...rooms[here].stage);
   uRain.value = quiet || still ? 0 : (here === FLOOD ? 1.2 + 1.3 * flood.rising : 1) * uniforms.uHead.value;
@@ -704,7 +735,25 @@ function placeBeads() {
   if (director.shown === FLOOD) uStageB.value.y = uBoxB.value.y = height;
   else if (Math.abs(uStageA.value.x - rooms[FLOOD].stage[0]) < 0.1) uStageA.value.y = uBoxA.value.y = height;
   uFlood.value = smooth(-0.9, 0.9, uniforms.uWater.value);
-  uWalker.value.set(camera.position.x, camera.position.y - 0.15, camera.position.z, walk.me.on ? 1 : 0);
+  uWalker.value.set(visitor.x, visitor.y - 0.3, visitor.z, walk.me.on ? 1 : 0);
+}
+
+/* the character. He puts his hood up where it rains, and takes it off when he is away from there */
+let rained = false;
+function moveCharacter(dt) {
+  const { me } = walk;
+  const room = roomAt(me.x, me.z);
+  const [x, , z] = rooms[room].stage;
+  const metres = Math.hypot(me.x - x, me.z - z);
+  rained = particles.shower.uRain.value > 0 && metres < (rained ? 9 : 7);
+  character.step(dt, {
+    ...{ m: me, here: me.on, room, camera, time },
+    close: me.on ? rig.close : 1,
+    ground: walk.ground,
+    gaze: rig.view,
+    rain: rained,
+    light: held,
+  });
 }
 
 function update(dt) {
@@ -716,6 +765,8 @@ function update(dt) {
   else followScroll(dt);
   director.step(dt, time);
   moveCamera(dt);
+  findVisitor();
+  moveCharacter(dt);
   updateLight(dt);
   updateWater(dt);
   updateFrames(dt);
@@ -733,15 +784,15 @@ function update(dt) {
   });
   paper.step(dt, {
     time,
-    eye: camera.position,
+    eye: visitor,
     ray,
-    walking: walk.me.on,
+    walking: walk.me.on && walk.me.stood < 0.5, // whoever climbs onto the table has it lying at his feet
     active: opening.arrived && pointer.used && !map.open && !resume.open,
     visible: camera.position.x > -6 && camera.position.distanceTo(paper.sheet.position) < 30,
     sees,
   });
   resume.step(dt, !map.open);
-  dot.step(paper.near);
+  dot.step(paper.near, walk.me.swims);
   document.body.classList.toggle('pointing', posters.under !== null || paper.under);
   city.step(dt, { time, dark: uniforms.uDark.value, near: Math.abs(position - ABOUT) < 1 });
   robot.step(dt, {
@@ -752,12 +803,12 @@ function update(dt) {
     shown: director.shown,
     pointerAt: pointer.used && director.shown === 0 ? pointer.at : null,
     pointerAge: (performance.now() - pointer.seen) / 1000,
-    visitor: walk.me.on ? camera.position : null,
+    visitor: walk.me.on ? visitor : null,
     visible: Math.min(position, ROUND - position) < 0.95 || camera.position.length() < 19,
     hide: [particles.points, particles.rain, box.glass, ...water.meshes, ...water.spouts.parts],
   });
   blink.step(dt);
-  const { x, z } = camera.position;
+  const { x, z } = visitor;
   const you = { x, z, yaw: rig.pose.yaw, room: roomAt(x, z) };
   if (walk.me.on || mini.visible) corner = map.window();
   mini.step(dt, { ...you, on: walk.me.on && !map.open && !resume.open, rect: corner });
@@ -804,7 +855,7 @@ function simulate(dt) {
     time,
     ray,
     flood,
-    open: here && flood.waited > 0.4 && !flood.leaving,
+    open: inTank(visitor) && flood.waited > 0.4 && !flood.leaving,
     walker: walk.me.on ? walk.me : null,
     visible,
     over: here ? inTheAir : [],
@@ -821,6 +872,7 @@ function mirrorLevel(dt) {
   level = room === FLOOD || Math.abs(want - level) > 0.6 ? want : ease(level, want, 4, dt);
   return level;
 }
+const unseen = [particles.points, particles.rain, box.glass, ...water.meshes, ...water.spouts.parts]; // by the character
 const hidden = [...building.grounds, ...water.meshes, box.glass];
 const hiddenBelow = [...water.meshes, ...water.spouts.parts, box.glass, particles.rain];
 const half = {
@@ -841,6 +893,7 @@ function draw(dt) {
     post.composer.render(dt);
     return;
   }
+  if (!takesTurns() || odd) character.lookAround(unseen);
   if (!takesTurns() || !odd) {
     const under = uniforms.uDive.value > 0.5;
     building.reflect(camera, mirrorLevel(dt), under ? hiddenBelow : hidden, half.before, half.after, under);
@@ -931,6 +984,7 @@ if (import.meta.env.DEV && location.hash === '#by-hand') {
     paper,
     resume,
     robot,
+    character,
     post,
     frame,
     opening,

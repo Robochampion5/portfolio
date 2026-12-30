@@ -20,6 +20,7 @@ export const ROUND = { x: -23.6, z: 2.2, radius: 8.55 };
 export const WELL = { x0: 14.3, x1: 34.7, z0: -22.9, z1: -12.2, floor: -2 };
 /* the room around the stepwell. It can fill up like a tank. The same numbers as in tools/bake/floor.py */
 export const TANK = { x0: 12.1, x1: 35.35, z0: -23.3, z1: -10.3, low: -1.55, full: 4.25 };
+export const LIMBS = 10; // parts of the character that throw a shadow, see scene/character.js
 export const WET = 1; // the layer of things that are drawn in front of the water, see scene/water.js
 /* lamps in its walls, for when it is under water: x, y, z, and the way they shine */
 export const POOL_LAMPS = [
@@ -69,6 +70,11 @@ export const uniforms = {
   uArm: { value: 0 }, // the robot's shadow from the skylight: on or off
   uArmView: { value: new THREE.Matrix4() },
   tArm: { value: null },
+
+  uBody: { value: new THREE.Vector4() }, // the character: where he stands, and 1 when he is there
+  uLimbA: { value: Array.from({ length: LIMBS }, () => new THREE.Vector4()) }, // both ends of his limbs, and how thick they are
+  uLimbB: { value: Array.from({ length: LIMBS }, () => new THREE.Vector4()) },
+  uBodyLamp: { value: vec3(0, 3.2, 0) }, // the light that throws his shadow
 
   uWater: { value: WELL.floor - 0.2 }, // height of the water in the stepwell
   uPool: { value: 0 }, // its lamps, off or on
@@ -266,6 +272,34 @@ export const ARM_SHADE = /* glsl */ `
       sum += texture(tArm, vec3(q.xy + vec2(cos(a), sin(a)) * r, q.z - .0011));
     }
     return mix(1., sum / 9., smoothstep(.48, .40, max(abs(q.x - .5), abs(q.y - .5))));
+  }
+`;
+/* the shadow of the character. Every limb is a round rod, so this can be worked out for every point, and it is soft by itself */
+export const BODY_SHADE = /* glsl */ `
+  uniform vec4 uBody, uLimbA[${LIMBS}], uLimbB[${LIMBS}];
+  uniform vec3 uBodyLamp;
+  // x: what is left of the light from all sides, y: of the light from the sculpture
+  vec2 bodyShade(vec3 w, vec3 n) {
+    vec3 to = uBody.xyz - w;
+    if (uBody.w < .01 || dot(to, to) > 26.) return vec2(1.);
+    vec3 l = uBodyLamp - w;
+    l /= length(l);
+    float open = 1., lamp = 1.;
+    for (int i = 0; i < ${LIMBS}; i++) {
+      vec3 a = uLimbA[i].xyz - w, ab = uLimbB[i].xyz - uLimbA[i].xyz;
+      float r = uLimbA[i].w, bb = dot(ab, ab) + 1e-5, along = dot(a, ab);
+      // from all sides: the nearest point of the limb counts as a ball
+      vec3 c = a + ab * clamp(-along / bb, 0., 1.);
+      float q = max(dot(c, c), r * r);
+      open *= 1. - min(max(dot(n, c), 0.) * r * r * 1.5 / (q * sqrt(q)), .85);
+      // from the sculpture: how close the way to it comes to the limb. Further away the shadow gets softer
+      float bl = dot(ab, l);
+      vec3 e = a + ab * clamp((bl * dot(a, l) - along) / max(bb - bl * bl, 1e-4), 0., 1.);
+      float t = dot(e, l);
+      if (t > 0.) lamp = min(lamp, smoothstep(-.7, 1., (length(e - l * t) - r) / (.02 + .13 * t)));
+    }
+    float here = uBody.w * smoothstep(26., 16., dot(to, to));
+    return mix(vec2(1.), vec2(open, lamp), here);
   }
 `;
 /* how glossy things shine, for fragment shaders */
