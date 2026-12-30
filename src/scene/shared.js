@@ -282,9 +282,12 @@ export const BODY_SHADE = /* glsl */ `
   // x: what is left of the light from all sides, y: of the light from the sculpture
   vec2 bodyShade(vec3 w, vec3 n) {
     vec3 to = uBody.xyz - w;
-    if (uBody.w < .01 || dot(to, to) > 26.) return vec2(1.);
-    vec3 l = uBodyLamp - w;
-    l /= length(l);
+    float far = dot(to, to);
+    if (uBody.w < .01 || far > 26.) return vec2(1.);
+    vec3 l = normalize(uBodyLamp - w);
+    // most of the floor is neither right beside him nor behind him. That is quickly said, and saves a lot of work
+    float ahead = dot(to, l);
+    if (far > 3.6 && (ahead < 0. || far - ahead * ahead > 2.6)) return vec2(1.);
     float open = 1., lamp = 1.;
     for (int i = 0; i < ${LIMBS}; i++) {
       vec3 a = uLimbA[i].xyz - w, ab = uLimbB[i].xyz - uLimbA[i].xyz;
@@ -299,8 +302,8 @@ export const BODY_SHADE = /* glsl */ `
       float t = dot(e, l);
       if (t > 0.) lamp = min(lamp, smoothstep(-.7, 1., (length(e - l * t) - r) / (.02 + .13 * t)));
     }
-    float here = uBody.w * smoothstep(26., 16., dot(to, to));
-    return mix(vec2(1.), vec2(open, lamp), here);
+    open = mix(open, 1., smoothstep(2.2, 3.6, far));
+    return mix(vec2(1.), vec2(open, lamp), uBody.w * smoothstep(26., 16., far));
   }
 `;
 /* how glossy things shine, for fragment shaders */

@@ -246,13 +246,17 @@ export function buildCharacter(scene, renderer, { concrete, frames, tell }) {
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
     });
-    mesh = new THREE.Mesh(g, material);
-    mesh.frustumCulled = false;
-    mesh.visible = false;
+    const body = new THREE.Mesh(g, material);
+    body.frustumCulled = false;
+    body.visible = false;
     moves = createMoves({ joints, hips: head.hips, tell });
-    character.mesh = mesh;
-    scene.add(place, mesh);
-    renderer.compile(mesh, new THREE.PerspectiveCamera(), scene);
+    scene.add(place, body);
+    /* the graphics card gets ready for him in the background, for pictures like the ones he will be drawn into */
+    renderer.setRenderTarget(target);
+    const compiled = renderer.compileAsync(body, new THREE.PerspectiveCamera(), scene);
+    renderer.setRenderTarget(null);
+    await compiled;
+    character.mesh = mesh = body;
   }
 
   const character = {
@@ -268,7 +272,12 @@ export function buildCharacter(scene, renderer, { concrete, frames, tell }) {
     get shows() {
       return mesh !== null && own.uHere.value > 0;
     },
-    load: () => (loading ??= load()),
+    /* if it goes wrong, the next one who asks for him tries again */
+    load: () =>
+      (loading ??= load().catch((error) => {
+        loading = null;
+        console.warn('The character did not load.', error);
+      })),
     /* where a joint is */
     where: (name, out) => joints?.[name].getWorldPosition(out),
 

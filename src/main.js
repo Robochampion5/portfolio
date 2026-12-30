@@ -748,7 +748,8 @@ function moveCharacter(dt) {
   const room = roomAt(me.x, me.z);
   const [x, , z] = rooms[room].stage;
   const metres = Math.hypot(me.x - x, me.z - z);
-  rained = particles.shower.uRain.value > 0 && metres < (rained ? 9 : 7);
+  const under = me.swims && me.sunk > 0.4; // there it does not matter any more
+  if (!under) rained = particles.shower.uRain.value > 0 && metres < (rained ? 9 : 7);
   character.step(dt, {
     ...{ m: me, here: me.on, room, camera, time },
     close: me.on ? rig.close : 1,
