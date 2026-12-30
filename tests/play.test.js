@@ -425,6 +425,19 @@ test('he slides along a wall, also when he starts right in front of it', () => {
   }
 });
 
+test('where there is no room for him he does not go, also not in a jump', () => {
+  /* the crate in Open source stands 20 cm from the wall, and that is at 12.1 */
+  for (const high of [1.3, 1.22, 1.14, 1.06, 0.98]) {
+    const play = player({ x: 12.4, z: 13.6 });
+    play.down('Shift', 'w');
+    Object.assign(play.me, { x: 12.4, z: 13, base: high, feet: high, vy: -2.6, vz: -5.3, vx: 0 });
+    Object.assign(play.me, { floor: false, from: 0, late: 0, swing: 5.3 });
+    let west = 99;
+    play.run(0.8, { look: (me) => (west = Math.min(west, me.x)) });
+    assert.ok(west > 12.3, `from ${high} m he gets to ${west.toFixed(2)}, inside the wall`);
+  }
+});
+
 test('when the water leaves him lying on the bottom he stands up there, and not inside the floor', () => {
   for (const [x, z, floorAt] of [
     [12.5, -20.8, 0],

@@ -1,6 +1,7 @@
 // The body of the visitor: it runs, jumps, climbs and swims, and walls and sculptures stop it. Only how it moves. What you see
 // of it is in scene/character.js.
 import { CAR, carAt, GATES } from './flood.js';
+import { withoutGaps } from './gaps.js';
 import { withGlass } from './glass.js';
 import { rooms } from './rooms.js';
 import { clamp, ease, lerp, ROUND, smooth, TANK, uniforms } from './scene/shared.js';
@@ -23,6 +24,7 @@ const STOP = 36; // slowing down, once you let go
 const SWERVE = 50; // and to turn round
 const BEND = [15, 9.5]; // radians per second he can turn, walking and running
 const ABOUT = 2.2; // radians. A sharper turn than that means stopping first
+const TIGHT = 0.06; // metres that he fits in where there is too little room
 const RUB = 0.06; // seconds that he remembers a wall he touched
 const HEAD_ON = 0.12; // the sine of the angle from which on a wall simply stops him
 
@@ -138,13 +140,15 @@ function outOf({ box, disc, ring }, x, z, body = BODY) {
 }
 
 export function createWalk(boxes) {
-  const all = withGlass(boxes).map(([cx, cz, hx, hz, y0, y1, yaw, , , , , , solid]) => ({
-    ...{ cx, cz, hx, hz, y0, y1 },
-    c: Math.cos(yaw),
-    s: Math.sin(yaw),
-    reach: Math.hypot(hx, hz),
-    solid: solid === 1 || y0 < -0.2, // the ground is one too, for someone who stands lower down
-  }));
+  const all = withoutGaps(withGlass(boxes), WIDE * 2 - 0.04).map(
+    ([cx, cz, hx, hz, y0, y1, yaw, , , , , , solid]) => ({
+      ...{ cx, cz, hx, hz, y0, y1 },
+      c: Math.cos(yaw),
+      s: Math.sin(yaw),
+      reach: Math.hypot(hx, hz),
+      solid: solid === 1 || y0 < -0.2, // the ground is one too, for someone who stands lower down
+    }),
+  );
   /* the glass doors of the stepwell are walls too, while they are shut */
   const gates = GATES.map(({ x, z, half, high, out: [ox] }) => ({
     cx: x,
@@ -329,6 +333,17 @@ export function createWalk(boxes) {
       if (b.solid && b.y1 > me.base + low && b.y1 < me.base + REACH && inside(b, me.x, me.z, WIDE - 0.12))
         snap(b.y1);
   }
+  /* how far his body is in a wall, in metres. Two things can be closer together than he is wide */
+  function squeezed(low) {
+    let most = 0;
+    for (const b of around(me.x, me.z)) {
+      if (!b.solid || b.y1 <= me.base + low || b.y0 >= me.base + TALL) continue;
+      const [dx, dz] = [me.x - b.cx, me.z - b.cz];
+      const [u, w] = [dx * b.c - dz * b.s, dx * b.s + dz * b.c];
+      most = Math.max(most, WIDE - Math.hypot(u - clamp(u, -b.hx, b.hx), w - clamp(w, -b.hz, b.hz)));
+    }
+    return most;
+  }
   /* something above his head stops him on the way up. before: where his feet were */
   function bump(before) {
     for (const b of around(me.x, me.z)) {
@@ -342,9 +357,17 @@ export function createWalk(boxes) {
   function move(h, low) {
     const parts = Math.ceil((Math.hypot(me.vx, me.vz) * h) / 0.12) || 1;
     for (let i = 0; i < parts; i++) {
+      const [x, z] = [me.x, me.z];
       me.x += (me.vx * h) / parts;
       me.z += (me.vz * h) / parts;
       collide(low, (5 * h) / parts + 0.01);
+      const tight = squeezed(low);
+      if (tight < TIGHT) continue;
+      /* there is no room for him. Then he stays where he was, unless it was even worse there */
+      const [nx, nz] = [me.x, me.z];
+      Object.assign(me, { x, z });
+      if (squeezed(low) > tight - 0.01) Object.assign(me, { x: nx, z: nz });
+      else me.vx = me.vz = 0;
     }
   }
 
