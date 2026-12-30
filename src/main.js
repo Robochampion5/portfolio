@@ -12,6 +12,7 @@ import { createQuality } from './quality.js';
 import { createRide } from './ride.js';
 import { indexOf, looks, roomAt, rooms } from './rooms.js';
 import { buildAir } from './scene/air.js';
+import { buildBits } from './scene/bits.js';
 import { buildBuilding, dustSize } from './scene/building.js';
 import { buildCharacter } from './scene/character.js';
 import { buildCity, total } from './scene/city.js';
@@ -164,7 +165,9 @@ const walk = createWalk(floor.boxes);
 const sees = createSight(floor.boxes);
 const rig = createCamera(ride, walk, floor.boxes);
 const { camera } = rig;
-const character = buildCharacter(scene, renderer, { concrete: baked.concrete, frames });
+const bits = buildBits(scene, dustSize);
+walk.tell = (what, hard, side) => bits.tell(what, hard, { m: walk.me, side, push: water.push });
+const character = buildCharacter(scene, renderer, { concrete: baked.concrete, frames, tell: walk.tell });
 const waterPass = water.pass(camera);
 const model = buildModel(floor, building, (small) =>
   [
@@ -767,6 +770,7 @@ function update(dt) {
   moveCamera(dt);
   findVisitor();
   moveCharacter(dt);
+  bits.step(dt, { m: walk.me, on: walk.me.on });
   updateLight(dt);
   updateWater(dt);
   updateFrames(dt);
@@ -872,7 +876,14 @@ function mirrorLevel(dt) {
   level = room === FLOOD || Math.abs(want - level) > 0.6 ? want : ease(level, want, 4, dt);
   return level;
 }
-const unseen = [particles.points, particles.rain, box.glass, ...water.meshes, ...water.spouts.parts]; // by the character
+const unseen = [
+  particles.points,
+  particles.rain,
+  box.glass,
+  ...water.meshes,
+  ...water.spouts.parts,
+  ...bits.parts,
+]; // by the character
 const hidden = [...building.grounds, ...water.meshes, box.glass];
 const hiddenBelow = [...water.meshes, ...water.spouts.parts, box.glass, particles.rain];
 const half = {

@@ -75,6 +75,7 @@ export const uniforms = {
   uLimbA: { value: Array.from({ length: LIMBS }, () => new THREE.Vector4()) }, // both ends of his limbs, and how thick they are
   uLimbB: { value: Array.from({ length: LIMBS }, () => new THREE.Vector4()) },
   uBodyLamp: { value: vec3(0, 3.2, 0) }, // the light that throws his shadow
+  uSteps: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 9, 0)) }, // his last steps: x, z, seconds ago, how hard
 
   uWater: { value: WELL.floor - 0.2 }, // height of the water in the stepwell
   uPool: { value: 0 }, // its lamps, off or on

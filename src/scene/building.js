@@ -171,7 +171,7 @@ const FRAGMENT =
   uniform sampler2D tS, tL, tG, tC, tR, tPaint, tMarks;
   uniform vec3 uMax;
   uniform float uMirror;
-  uniform vec4 uTrays[9], uSheet;
+  uniform vec4 uTrays[9], uSheet, uSteps[4];
   varying vec2 vL, vG;
   varying vec3 vW, vN, vA;
   varying float vM;
@@ -310,6 +310,15 @@ const FRAGMENT =
         ring += z * 5.;
       }
       bend += vec2(sin(f.y * 5. + uT * .8), sin(f.x * 6. - uT * .7)) * .0012;
+    }
+    // and where the visitor sets his feet down on wet ground
+    for (int i = 0; i < 4; i++) {
+      if (uSteps[i].z > 1.3) continue;
+      vec2 d = f - uSteps[i].xy;
+      float r = length(d), at = .06 + uSteps[i].z * .95,
+        z = sin((r - at) * 42.) * exp(-sq((r - at) / .085)) * exp(-uSteps[i].z * 3.4) * uSteps[i].w * smoothstep(.15, .9, wet);
+      bend += d / (r + .01) * z * .030;
+      ring += z * .35;
     }
     vec2 uv = vR.xy / vR.w;
     float lod = mix(2.4, ink_ > .5 ? 0. : .6, wet), wide = mix(.016, ink_ > .5 ? .0008 : .0035, wet),

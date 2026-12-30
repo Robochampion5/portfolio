@@ -341,6 +341,7 @@ export function buildWater(scene, renderer, building, floor) {
   const plane = new THREE.Plane(vec3(0, 1, 0), 0);
   const hit = vec3();
   const was = new THREE.Vector2(NaN, NaN);
+  const pushes = []; // of whoever falls into it: x, z, metres, how hard
   let owed = 0;
   let chop = 1;
   const water = {
@@ -349,6 +350,9 @@ export function buildWater(scene, renderer, building, floor) {
     pass: (camera) => new WaterPass(camera),
     get visible() {
       return surface.visible;
+    },
+    push(...what) {
+      if (pushes.length < 9) pushes.push(what, what, what);
     },
     /*
       flood    see flood.js
@@ -394,6 +398,7 @@ export function buildWater(scene, renderer, building, floor) {
             );
           } else if (i === DROPS + 3)
             spot.set(26, -18.2, 1.7, Math.sin(time * 1.9) * 0.0035 * Math.min(1, flood.full * 3)); // the car bobs
+          else if (pushes.length) spot.set(...pushes.shift());
           else spot.w = 0;
         });
         s.uFlow.value = spouts.flow;
