@@ -617,6 +617,32 @@ test('whatever you press, he stays inside, out of the walls and the sculptures, 
 
 /* ---------- into the picture ---------- */
 
+test('there is glass in the windows, also at the height where he swims', () => {
+  for (const [name, x, z, yaw, out] of [
+    ['the big window over the water', 32.6, -21.5, 0, (me) => me.z < -23.3],
+    ['the window in the east', 33.9, -14.6, -Math.PI / 2, (me) => me.x > 35.35],
+  ]) {
+    const play = swimmer({ x, z, yaw });
+    play.me.base = play.me.feet = FULL - 1.12;
+    play.down('w', 'Shift');
+    play.run(4);
+    assert.ok(!out(play.me), `${name}: he is out at ${play.me.x.toFixed(1)}, ${play.me.z.toFixed(1)}`);
+  }
+  for (const x of [-29.6, -23.9, -0.8, 5]) {
+    const play = player({ x, z: -21.8, yaw: 0 });
+    play.down('w', 'Shift');
+    for (let i = 0; i < 5; i++) {
+      play.down(' ');
+      play.run(0.6);
+      play.up(' ');
+      play.run(0.1);
+    }
+    assert.ok(play.me.z > -23.3, `the slit at ${x}: he is out at ${play.me.z.toFixed(1)}`);
+  }
+});
+
+/* ---------- into the picture ---------- */
+
 test('he steps into the picture in front of you, on free ground, and you can see him', () => {
   for (const { id, camera, look } of rooms) {
     uniforms.uWater.value = DRY;

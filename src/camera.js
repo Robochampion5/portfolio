@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { still } from './device.js';
 import { carAt } from './flood.js';
+import { withGlass } from './glass.js';
 import { rooms } from './rooms.js';
 import { clamp, ease, lerp, smooth, TANK, uniforms, vec3 } from './scene/shared.js';
 import { createSight } from './sight.js';
@@ -35,7 +36,7 @@ export function createCamera(ride, walk, boxes) {
   /* ---------- behind him ---------- */
   /* thin things, like a lamp or a sheet of paper, do not count */
   const { reach, only } = createSight(
-    boxes.filter(([, , wide, deep, low, high]) => Math.min(wide, deep, (high - low) / 2) > 0.05),
+    withGlass(boxes).filter(([, , wide, deep, low, high]) => Math.min(wide, deep, (high - low) / 2) > 0.05),
   );
   const around = { x: 1e9, z: 1e9 };
   const me = walk.me;

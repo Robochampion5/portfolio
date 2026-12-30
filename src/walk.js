@@ -1,6 +1,7 @@
 // The body of the visitor: it runs, jumps, climbs and swims, and walls and sculptures stop it. Only how it moves. What you see
 // of it is in scene/character.js.
 import { CAR, carAt, GATES } from './flood.js';
+import { withGlass } from './glass.js';
 import { rooms } from './rooms.js';
 import { clamp, ease, lerp, ROUND, smooth, TANK, uniforms } from './scene/shared.js';
 
@@ -130,7 +131,7 @@ function outOf({ box, disc, ring }, x, z, body = BODY) {
 }
 
 export function createWalk(boxes) {
-  const all = boxes.map(([cx, cz, hx, hz, y0, y1, yaw, , , , , , solid]) => ({
+  const all = withGlass(boxes).map(([cx, cz, hx, hz, y0, y1, yaw, , , , , , solid]) => ({
     ...{ cx, cz, hx, hz, y0, y1 },
     c: Math.cos(yaw),
     s: Math.sin(yaw),
