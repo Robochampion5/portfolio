@@ -353,6 +353,7 @@ export function buildModel(floor, building, live) {
     new THREE.ShaderMaterial({
       uniforms: { ...uniforms, ...own },
       transparent: true,
+      depthWrite: false, // so that the car shows through
       vertexShader: /* glsl */ `
         uniform float uWater;
         varying vec3 w;
