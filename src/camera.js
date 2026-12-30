@@ -1,5 +1,6 @@
 // Where the camera is: riding along with the scroll, or behind the visitor on foot. It moves smoothly from one to the other.
 import * as THREE from 'three';
+import { BACK, createArm, SIDE, SKIN } from './arm.js';
 import { still } from './device.js';
 import { carAt } from './flood.js';
 import { withGlass } from './glass.js';
@@ -11,12 +12,9 @@ const BLEND = 1; // seconds to change between riding and walking
 /* under water on the ride: the camera swims here, and has the car in the middle */
 const SWIM = { eye: vec3(19.6, 0.62, -13.8), yaw: -0.969, pitch: 0.075, fov: 52 };
 
-/* on foot, in metres. The camera hangs on an arm that begins at his right shoulder */
-const BACK = 3.6; // how long it is
-const SIDE = 0.62;
+/* on foot, in metres. The camera hangs on an arm that begins beside his head: see arm.js */
 const HEAD = 1.45; // above his feet, where it turns
 const REST = -0.16; // radians it looks down
-const SKIN = 0.2; // around the camera, so that it does not look into a wall
 const NEAREST = 1; // metres. A sculpture does not push it closer than that
 const EYE = 1.65; // through his eyes, at the table
 const LENS = [52, 57]; // degrees, walking and running
@@ -41,13 +39,12 @@ export function createCamera(ride, walk, boxes) {
   const around = { x: 1e9, z: 1e9 };
   const me = walk.me;
   const at = vec3(); // where he is, but a little later and calmer
-  const from = vec3();
+  const head = vec3();
   const to = vec3();
   const start = vec3();
   const eye = vec3();
   let fresh = true; // nothing to move on from
-  let arm = BACK;
-  let out = SIDE;
+  const arm = createArm(reach);
   let lens = LENS[0];
   let eyes = 0; // 1 while you look through his eyes
   let dived = false;
@@ -57,20 +54,8 @@ export function createCamera(ride, walk, boxes) {
   let bumping = 0;
   let hit = 0;
 
-  /* metres that the arm can be long when it points along some direction */
-  const free = (yaw, pitch, wide = 0, high = 0) => {
-    const [s, c, flat] = [Math.sin(yaw), Math.cos(yaw), Math.cos(pitch)];
-    const long = BACK + SKIN;
-    start.set(from.x + c * wide * 0.8, from.y + high * 0.8, from.z - s * wide * 0.8);
-    to.set(
-      from.x + s * flat * long + c * wide,
-      from.y - Math.sin(pitch) * long + high,
-      from.z + c * flat * long - s * wide,
-    );
-    return reach(start, to) * long - SKIN;
-  };
-  /* the same for the sculptures: they are round enough */
-  function untilBeads(yaw, pitch) {
+  /* metres until it would be in a sculpture. They are round enough */
+  function untilBeads(from, yaw, pitch) {
     let least = BACK;
     const flat = Math.cos(pitch);
     const [dx, dy, dz] = [Math.sin(yaw) * flat, -Math.sin(pitch), Math.cos(yaw) * flat];
@@ -106,7 +91,12 @@ export function createCamera(ride, walk, boxes) {
     const calm = me.floor || me.climb ? 8 : me.swims ? 6 : me.feet > at.y ? 1.5 : 9;
     at.x = ease(at.x, me.x, 15, dt);
     at.z = ease(at.z, me.z, 15, dt);
-    at.y = clamp(ease(at.y, me.feet, calm, dt), me.feet - 1.6, me.feet + 1);
+    /* close behind him there is not much picture to jump in */
+    at.y = clamp(
+      ease(at.y, me.feet, calm, dt),
+      me.feet - (0.05 + 0.27 * arm.long),
+      me.feet + (0.05 + 0.27 * arm.long),
+    );
     if (me.hit > hit + 0.5 && !still) bumping = -Math.min(1.1, me.hit * 0.085);
     hit = me.hit;
     const parts = Math.ceil(dt / 0.01);
@@ -121,38 +111,21 @@ export function createCamera(ride, walk, boxes) {
 
     /* from his head to his shoulder, and from there back */
     const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
-    from.set(at.x, at.y + HEAD, at.z);
+    head.set(at.x, at.y + HEAD, at.z);
     start.set(me.x, me.feet + HEAD, me.z);
-    if ([0, -SKIN, SKIN].some((k) => reach(start, to.set(from.x + c * k, from.y, from.z - s * k)) < 1))
-      from.copy(start);
-    to.set(from.x + c * (SIDE + SKIN), from.y, from.z - s * (SIDE + SKIN));
-    const side = Math.max(0, reach(from, to) * (SIDE + SKIN) - SKIN);
-    out = fresh || side < out ? side : ease(out, side, 4, dt);
-    from.x += c * out;
-    from.z -= s * out;
-
-    let long = Math.min(
-      free(yaw, pitch),
-      free(yaw, pitch, SKIN),
-      free(yaw, pitch, -SKIN),
-      free(yaw, pitch, 0, SKIN),
-      free(yaw, pitch, 0, -SKIN),
-    );
-    /* a wall beside the arm already makes it shorter, so it does not have to jump when you turn */
-    for (const [turn, more] of [
-      [0.16, 0.35],
-      [0.36, 1.1],
-      [0.6, 2],
-    ])
-      long = Math.min(long, free(yaw + turn, pitch) + more, free(yaw - turn, pitch) + more);
-    long = clamp(Math.min(long, untilBeads(yaw, pitch)), 0.05, BACK);
-    arm = fresh || long < arm ? long : ease(arm, long, 3.4, dt);
+    if ([0, -SKIN, SKIN].some((k) => reach(start, to.set(head.x + c * k, head.y, head.z - s * k)) < 1))
+      head.copy(start);
+    arm.step(dt, {
+      ...{ head, vx: me.vx, vz: me.vz, yaw, pitch, fresh },
+      least: (from) => untilBeads(from, yaw, pitch),
+    });
+    const { from, long } = arm;
 
     const flat = Math.cos(pitch);
-    eye.set(from.x + s * flat * arm, from.y - Math.sin(pitch) * arm, from.z + c * flat * arm);
+    eye.set(from.x + s * flat * long, from.y - Math.sin(pitch) * long, from.z + c * flat * long);
 
     /* when there is little room it looks over his head */
-    const tight = smooth(1.9, 0.7, arm);
+    const tight = smooth(1.9, 0.7, long);
     if (tight > 0) {
       to.copy(eye).y += 0.42 * tight + SKIN;
       eye.y += Math.max(0, reach(eye, to) * (0.42 * tight + SKIN) - SKIN);
@@ -175,7 +148,7 @@ export function createCamera(ride, walk, boxes) {
       eye.y += Math.sign(shift) * clamp(room, 0, Math.abs(shift));
       nod -= Math.atan2(eye.y - from.y, across);
     }
-    eye.y += bump * smooth(0.4, 1.2, arm);
+    eye.y += bump * smooth(0.4, 1.2, long);
     clear(eye, 0.14); // the lens cuts off what is closer than 8 cm, so it would look right through a wall
 
     lens = ease(lens, still ? LENS[0] : lerp(...LENS, smooth(3.8, 6, pace)), fresh ? 1e3 : 3, dt);

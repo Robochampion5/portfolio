@@ -6,6 +6,7 @@ import * as THREE from 'three';
 
 globalThis.matchMedia = () => ({ matches: false });
 const { createCamera } = await import('../src/camera.js');
+const { exits } = await import('../src/exits.js');
 const { createRide } = await import('../src/ride.js');
 const { rooms } = await import('../src/rooms.js');
 const { TANK, uniforms } = await import('../src/scene/shared.js');
@@ -89,7 +90,7 @@ test('wherever he goes and wherever you look, the camera is in no wall and sees 
   const walls = createSight(
     floor.boxes.filter(([, , wide, deep, , , , , , , , , solid]) => solid && wide * deep > 0.05),
   );
-  let [frames, hidden, tight, jumps] = [0, 0, 0, 0];
+  let [frames, hidden, tight, jumps, gone, over] = [0, 0, 0, 0, 0, 0];
   for (const room of rooms) {
     const v = visit({
       x: room.camera[0],
@@ -122,6 +123,10 @@ test('wherever he goes and wherever you look, the camera is in no wall and sees 
           before = position.clone();
           frames++;
           if (!walls(position, v.head())) hidden++;
+          /* with his back to a wall you see over his head. Everywhere else he is in the picture */
+          const { x, y, z } = v.seen(v.me.x, v.me.feet + 1.4, v.me.z);
+          if (y < -1 || z > 1) over++;
+          else if (v.rig.close > 0.05 && (Math.abs(x) > 1 || y > 1)) gone++;
         },
       });
     }
@@ -129,9 +134,77 @@ test('wherever he goes and wherever you look, the camera is in no wall and sees 
   /* he can squeeze into places where there is no room for a camera, but that is rare */
   const share = (n) => `in ${((n / frames) * 100).toFixed(2)} % of the time`;
   assert.ok(hidden / frames < 0.005, `a wall hides him ${share(hidden)}`);
+  assert.ok(gone / frames < 0.005, `he is not in the picture ${share(gone)}`);
+  assert.ok(over / frames < 0.05, `you look over his head ${share(over)}`);
   assert.ok(tight / frames < 0.01, `it is right at a wall ${share(tight)}`);
-  assert.ok(jumps / frames < 0.003, `it jumps ${share(jumps)}`);
+  assert.ok(jumps / frames < 0.0005, `it jumps ${share(jumps)}`);
   uniforms.uWater.value = DRY;
+});
+
+test('with something beside his shoulder it moves behind his head, and does not get caught there', () => {
+  /* in front of the cabinets in the hall, whose drawers stand open, and beside a wall */
+  for (const [x, z, yaw] of [
+    [8.51, 12.5, -2.34],
+    [2.6, 12.32, 4.54],
+    [12.55, 4.53, Math.PI],
+  ]) {
+    const v = visit({ x, z, yaw });
+    v.run(2);
+    const { position } = v.rig.camera;
+    const far = Math.hypot(position.x - v.me.x, position.z - v.me.z);
+    assert.ok(far > 2.2, `${x}, ${z}: the camera is only ${far.toFixed(2)} m behind him`);
+    const chest = v.seen(v.me.x, 1.2, v.me.z);
+    assert.ok(
+      Math.abs(chest.x) < 0.5 && Math.abs(chest.y) < 0.8,
+      `${x}, ${z}: he is at ${chest.x.toFixed(2)}`,
+    );
+  }
+  /* and it comes back to his shoulder once there is room */
+  const v = visit({ x: 8.51, z: 12.5, yaw: -2.34 });
+  v.run(1.5);
+  v.me.x = 17;
+  v.me.z = 8;
+  v.run(2.5);
+  assert.ok(v.seen(17, 1.55, 8).x < -0.05, 'he is in the middle');
+});
+
+test('it comes after him through every door in one go, also at an angle and close to the side of it', () => {
+  const v = visit();
+  let [ways, frames, quick] = [0, 0, 0];
+  for (const exit of exits)
+    for (const part of [0.1, 0.9])
+      for (const turn of [-0.35, 0, 0.35]) {
+        const [x, , z] = exit.at(exit.wide * part, 0, 0);
+        const yaw = Math.atan2(exit.wall[0], exit.wall[1]) + turn;
+        const eye = { x: x + Math.sin(yaw) * 3.2, y: 1.65, z: z + Math.cos(yaw) * 3.2 };
+        v.walk.stop();
+        v.walk.start({ eye, yaw, pitch: 0 });
+        if (Math.hypot(v.me.x - eye.x, v.me.z - eye.z) > 0.3) continue; // something stands there
+        v.rig.cut();
+        v.run(0.2);
+        v.down('Shift', 'w');
+        ways++;
+        const { position } = v.rig.camera;
+        const before = position.clone();
+        const he = { x: v.me.x, z: v.me.z };
+        v.run(1.2, {
+          look(dt) {
+            const speed =
+              Math.hypot(position.x - before.x - v.me.x + he.x, position.z - before.z - v.me.z + he.z) / dt;
+            const where = `${v.me.x.toFixed(1)}, ${v.me.z.toFixed(1)}`;
+            assert.ok(
+              speed < 26,
+              `it jumps at ${where}, on the way to ${rooms[exit.to].id}: ${speed.toFixed(0)} m/s`,
+            );
+            if (speed > 12) quick++;
+            frames++;
+            before.copy(position);
+            Object.assign(he, { x: v.me.x, z: v.me.z });
+          },
+        });
+      }
+  assert.ok(ways > 80, `only ${ways} ways`);
+  assert.ok(quick / frames < 0.01, `it hurries in ${((quick / frames) * 100).toFixed(2)} % of the time`);
 });
 
 test('squeezed into a corner, turning all the way round, the camera still does not look into the wall', () => {
