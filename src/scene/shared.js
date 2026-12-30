@@ -268,6 +268,18 @@ export const ARM_SHADE = /* glsl */ `
     return mix(1., sum / 9., smoothstep(.48, .40, max(abs(q.x - .5), abs(q.y - .5))));
   }
 `;
+/* how glossy things shine, for fragment shaders */
+export const GLOSS = /* glsl */ `
+  vec2 split(float rough, float nv) { // Karis' fit for the reflections of a rough surface
+    vec4 r = rough * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04);
+    float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    return vec2(-1.04, 1.04) * a + r.zw;
+  }
+  float shine(vec3 n, vec3 h, float rough) {
+    float a = rough * rough, d = sq(max(dot(n, h), 0.)) * (a * a - 1.) + 1.;
+    return a * a / (3.1416 * d * d);
+  }
+`;
 /* for fragment shaders that have a lamp of their own */
 export const LAMP_LINE = /* glsl */ `
   // what a thin straight lamp from a to b gives to a surface at 0, 0, 0

@@ -1,8 +1,9 @@
 // The robot arm that prints the first sculpture. It was modelled in tools/robot/robot.py; here it learns to move.
 import * as THREE from 'three';
 import { still, touch } from '../device.js';
+import { fetchPack } from './pack.js';
 import { SWEEPS } from './particles.js';
-import { ARM_SHADE, GLSL, clamp, ease, lerp, smooth, uniforms, vec3 } from './shared.js';
+import { ARM_SHADE, GLOSS, GLSL, clamp, ease, lerp, smooth, uniforms, vec3 } from './shared.js';
 import robotUrl from '../assets/robot/robot.bin?url';
 
 const HOME = vec3(5, 0.18, -2.9); // where it stands
@@ -14,20 +15,10 @@ const AWAKE = new THREE.Color(0.58, 0.86, 1.3);
 const PARKED = { at: [1.95, 2.55, 0.0], to: [0.35, -0.94, 0.0] }; // forwards, up, sideways
 
 async function load() {
-  const answer = await fetch(robotUrl);
-  let data = await answer.arrayBuffer();
-  const [a, b] = new Uint8Array(data, 0, 2);
-  /* some servers unpack it on the way, others do not */
-  if (a === 0x1f && b === 0x8b)
-    data = await new Response(
-      new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip')),
-    ).arrayBuffer();
-  const length = new DataView(data).getUint32(0, true);
-  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, length)));
-  let at = 4 + length;
-  const place = new Int16Array(data, at, head.vertices * 4);
-  const normal = new Int8Array(data, (at += head.vertices * 8), head.vertices * 4);
-  const index = new Uint16Array(data, at + head.vertices * 4);
+  const { head, take } = await fetchPack(robotUrl);
+  const place = take(Int16Array, head.vertices * 4);
+  const normal = take(Int8Array, head.vertices * 4);
+  const index = take(Uint16Array, Math.max(...head.links.map(({ start, count }) => start + count)));
   const parts = {};
   for (const { name, start, count, first, vertices } of head.links) {
     const g = new THREE.BufferGeometry();
@@ -98,15 +89,7 @@ export async function buildRobot() {
     uniform samplerCube tEnv;
     uniform vec3 uStatus, uNozzle;
     uniform float uSpark;
-    vec2 split(float rough, float nv) { // Karis' fit for the reflections of a rough surface
-      vec4 r = rough * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04);
-      float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
-      return vec2(-1.04, 1.04) * a + r.zw;
-    }
-    float shine(vec3 n, vec3 h, float rough) {
-      float a = rough * rough, d = sq(max(dot(n, h), 0.)) * (a * a - 1.) + 1.;
-      return a * a / (3.1416 * d * d);
-    }
+    ${GLOSS}
     // everything a surface does with the light around it
     vec3 surface(vec3 w, vec3 n, vec3 base, float rough, float metal, float coat, float ao) {
       vec3 v = normalize(cameraPosition - w), f0 = mix(vec3(.04), base, metal), r = reflect(-v, n);

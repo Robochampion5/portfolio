@@ -18,6 +18,7 @@
     "bake": "python3 tools/bake/bake.py",
     "resume": "python3 tools/resume.py",
     "robot": "python3 tools/robot/robot.py",
+    "character": "node tools/character/builder.mjs",
     "year": "node tools/github-year.mjs"
   },
   "dependencies": {
