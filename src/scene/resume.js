@@ -207,14 +207,15 @@ export function buildResume(scene, renderer) {
     },
     /*
       eye      where the visitor is
+      viewer   where the picture is taken from. On foot that is behind him
       walking  whether they are on foot
       visible  whether they could see the table at all
       sees     whether nothing stands between two places
     */
-    step(dt, { time, eye, ray, walking, active, visible, sees }) {
+    step(dt, { time, eye, viewer, ray, walking, active, visible, sees }) {
       for (const mesh of group) mesh.visible = visible;
-      const [east, south] = [eye.x - SPOT.x, eye.z - SPOT.z];
-      const far = Math.hypot(east, south);
+      const [east, south] = [viewer.x - SPOT.x, viewer.z - SPOT.z];
+      const far = Math.hypot(eye.x - SPOT.x, eye.z - SPOT.z);
       const here = walking && eye.x > 12.2; // not on the other side of the wall
       resume.near = visible && here && far < 4.4;
       resume.under = false;
@@ -249,8 +250,8 @@ export function buildResume(scene, renderer) {
         ease(own.uSheet.value.z, resume.held ? 0 : 1, 9, dt),
       );
       /* it comes to your end of the lamp, or the lamp would be in front of it */
-      letters.position.z = middle + clamp((eye.z - middle) * 0.6, -1.5, 1.5);
-      letters.rotation.y = towards(eye.x - letters.position.x, eye.z - letters.position.z);
+      letters.position.z = middle + clamp((viewer.z - middle) * 0.6, -1.5, 1.5);
+      letters.rotation.y = towards(viewer.x - letters.position.x, viewer.z - letters.position.z);
       own.uLevel.value = ease(own.uLevel.value, brightness(far), 4, dt);
     },
   };

@@ -789,6 +789,7 @@ function update(dt) {
   paper.step(dt, {
     time,
     eye: visitor,
+    viewer: camera.position,
     ray,
     walking: walk.me.on && walk.me.stood < 0.5, // whoever climbs onto the table has it lying at his feet
     active: opening.arrived && pointer.used && !map.open && !resume.open,
